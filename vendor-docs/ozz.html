@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en-US">
+  <head>
+    <title>ozz-animation - open source c++ skeletal animation library and toolset</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8">
+    <meta name="description" content="ozz-animation - open source c++ skeletal animation library and toolset">
+    <meta name="keywords" content="skeletal,animation,library,engine,game,3d,c++,cpp,cplusplus,open,source,mit,skeleton,bone,joint,character,blending,skinning,ik,load,import,fbx,gltf,collada,dae,obj,directx,opengl, home,main">
+    <meta name="author" content="Guillaume Blanc">
+    <meta name="google-site-verification" content="2sKam6cmz8I5XpGAouSdQc0E3nh9vW0Gi5z-G0vpWL0" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:site" content="@jozz_sc" />
+    <meta name="twitter:title" content="open source c++ skeletal animation library and toolset" />
+    <meta name="twitter:description" content="Provides runtime character animation functionalities, with the toolset to import major DCC formats (Collada, Fbx, glTF...). It proposes a low-level renderer and game-engine agnostic implementation, focusing on performance and memory constraints with a data-oriented design." />
+    <meta name="twitter:image" content="http://guillaumeblanc.github.io/ozz-animation/images/logo/ozz-grey-256.png" />
+    <link rel="shortcut icon" href="/ozz-animation/images/logo/ozz-grey-64.png" />
+    <link rel="stylesheet" type="text/css" href="https://www.w3schools.com/lib/w3.css" />
+    <link rel="stylesheet" type="text/css" href="https://www.w3schools.com/lib/w3-theme-dark-grey.css" />
+    <link rel="stylesheet" type="text/css" href="/ozz-animation/style/jekyll-github.css" />
+    <style>
+      * { font: inherit; }
+      h1{font-size:28px; font-weight: bold;}
+      h2{font-size:24px;}
+      h3{font-size:22px;}
+      h4{font-size:20px;}
+      a:not(.a_reject) { color:#9f5800!important; }
+      a { text-decoration:none!important; }
+      a:hover { color:#cf7800!important; }
+      canvas { width: 100%!important; height: 100%!important; }
+      blockquote { font-style:italic; margin-top:8px!important; margin-bottom:8px!important; overflow-x:scroll;}
+      figure { margin:0px; background-color:#f6f6f6 !important; border-radius:4px!important; border:1px solid #ccc!important; border-left:6px solid #ccc!important; padding:0.01em 8px; margin-top:8px!important; margin-bottom:8px!important; overflow-x:scroll;}
+    </style>
+    <script src="https://kit.fontawesome.com/8a163c7c46.js"></script>
+  </head>
+  <body class="">
+  
+  
+
+<div id="myHeader" class="w3-center w3-theme">
+  <img src="/ozz-animation/images/logo/ozz-white-512.png" class="w3-image" alt="ozz" width="512" height="512" style="z-index:10;">
+  <div class="w3-center w3-theme w3-large w3-wide">open source c++ 3d skeletal animation engine</div>
+  <br>
+</div>
+
+<!-- Topnav -->
+<div style="min-height:64px">
+  <div id="myTabNav">
+    <div class="w3-bar w3-theme">
+      <a class="a_reject w3-bar-item w3-button w3-large w3-wide w3-hide-large w3-hide-medium" href="javascript:void(0)" onclick="w3_open()">&#9776;</a>
+      <a class="a_reject w3-bar-item w3-button w3-large w3-wide w3-hide-small w3-text-orange" href="/ozz-animation/">Home</a>
+
+      
+      
+        
+          
+        
+          
+        
+        
+
+        <div class="w3-dropdown-hover w3-hide-small">
+          <a class="a_reject w3-button w3-large w3-wide " href="/ozz-animation/documentation/">Documentation</a>
+          <div class="w3-dropdown-content w3-bar-block w3-theme-l4 w3-card-2">
+            
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/index.html">Overview</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/build/">Build</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/features/">Features</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/toolset/">Toolset</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/animation_runtime/">Animation runtime</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/animation_offline/">Offline libraries</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/ik/">Inverse kinematic</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/advanced/">Advanced</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/geometry_runtime/">Geometry runtime</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/howtos/">HowTos</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/references/">References</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/documentation/dashboard/">Dashboard</a>
+            
+          </div>
+        </div>
+      
+        
+        
+
+        <div class="w3-dropdown-hover w3-hide-small">
+          <a class="a_reject w3-button w3-large w3-wide " href="/ozz-animation/samples/">Samples</a>
+          <div class="w3-dropdown-content w3-bar-block w3-theme-l4 w3-card-2">
+            
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/index.html">Overview</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/playback/">Animation playback</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/attach/">Joint attachment</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/blend/">Animation blending</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/partial_blend/">Partial animations blending</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/additive/">Additive blending</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/baked/">Baked physic simulation</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/user_channel/">User channels</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/motion_extraction/">Motion extraction</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/motion_playback/">Motion playback</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/motion_blend/">Motion blending</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/optimize/">Keyframe reduction</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/millipede/">Offline libraries usage</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/two_bone_ik/">Two bone IK</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/look_at/">Look-at</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/foot_ik/">Foot ik</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/skinning/">Skinning</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/browse/">Animations set browsing</a>
+            
+              <a class="a_reject w3-medium" href="/ozz-animation/samples/multithread/">Multi-threading</a>
+            
+          </div>
+        </div>
+      
+
+      <a class="a_reject w3-bar-item w3-button w3-large w3-wide w3-hide-small" href="https://github.com/guillaumeblanc/ozz-animation/"><i class="fab fa-github" aria-hidden="true"></i> Github</a>
+
+      
+    </div>
+  </div>
+</div>
+
+<!-- Sidenav -->
+<div class="w3-sidebar w3-bar-block w3-animate-left w3-medium w3-wide w3-padding-right" style="display:none;z-index:5;position:fixed;top:0px" id="mySidenav">
+  <a href="javascript:void(0)" onclick="w3_close()" class="a_reject w3-right w3-xlarge w3-padding-large" title="Close">&times;</a>
+
+  <a class="a_reject w3-bar-item w3-button w3-orange" href="/ozz-animation/">Home</a>
+    
+    
+      
+        
+      
+        
+      
+      <a class="a_reject w3-bar-item w3-button w3-medium" href="/ozz-animation/documentation/">Documentation</a>
+      
+      
+        
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/index.html">Overview</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/build/">Build</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/features/">Features</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/toolset/">Toolset</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/animation_runtime/">Animation runtime</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/animation_offline/">Offline libraries</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/ik/">Inverse kinematic</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/advanced/">Advanced</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/geometry_runtime/">Geometry runtime</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/howtos/">HowTos</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/references/">References</a>
+        
+          <a class="a_reject w3-bar-item w3-button w3-margin-left w3-small " href="/ozz-animation/documentation/dashboard/">Dashboard</a>
+        
+      
+    
+      
+      <a class="a_reject w3-bar-item w3-button w3-medium" href="/ozz-animation/samples/">Samples</a>
+      
+      
+    
+
+    <a class="a_reject w3-bar-item w3-button w3-medium" href="https://github.com/guillaumeblanc/ozz-animation/"><i class="fab fa-github" aria-hidden="true"></i>Github</a>
+  <br>
+  <br>
+</div>
+
+<!-- Overlay effect when opening sidenav on small screens -->
+<div class="w3-overlay w3-animate-opacity" onclick="w3_close()" style="cursor:pointer" id="myOverlay"></div>
+
+<!-- Navigation scripts -->
+<script>
+  // Handle navbar stickiness.
+  function scroll_script() {
+    var myHeader = document.getElementById("myHeader");
+    var myHeaderRect = myHeader.getBoundingClientRect();
+    var myTabNav = document.getElementById("myTabNav");
+    if(document.body.scrollTop >= myHeaderRect.height) {
+      myTabNav.classList.add("w3-top");
+    }else{
+      myTabNav.classList.remove("w3-top");
+    }
+  }
+  document.addEventListener("scroll", scroll_script);
+
+  // Script to open and close the sidenav.
+  function w3_open() {
+    document.getElementById("mySidenav").style.display = "block";
+    document.getElementById("myOverlay").style.display = "block";
+  }   
+  function w3_close() {
+    document.getElementById("mySidenav").style.display = "none";
+    document.getElementById("myOverlay").style.display = "none";
+  }
+</script>
+
+
+
+<!-- Main content -->
+<div class="w3-container">
+
+  <div class="w3-container w3-content w3-section">
+	
+<div class="w3-container w3-margin">
+  ozz-animation is an open source c++ 3d skeletal animation library. It provides runtime character animation functionalities (sampling, blending...), with the toolset to import major DCC formats (Collada, Fbx, glTF...). It proposes a game-engine agnostic implementation, focusing on performance and memory constraints with a data-oriented design.
+</div>
+
+<div class="w3-row-padding w3-center">
+  <div class="w3-third">
+    <a class="a_reject" href="/ozz-animation/documentation/features/">
+      <div class="w3-card-2">
+        <div class="w3-container w3-margin">
+          <div class="w3-xlarge w3-wide">Features</div>
+          <div class="w3-text-theme"><i class="fab fa-superpowers w3-padding-8" style="font-size:96px"></i></div>
+          <p>Sampling</p>
+          <p>Blending</p>
+          <p>Motion extraction</p>
+          <p>Inverse kinematic</p>
+          <p>Software skinning</p>
+        </div>  
+      </div>
+    </a>
+  </div>
+  <div class="w3-third">
+    <a class="a_reject" href="/ozz-animation/documentation/toolset/">
+      <div class="w3-card-2">
+        <div class="w3-container w3-margin">
+          <div class="w3-xlarge w3-wide">Toolset</div>
+          <div class="w3-text-theme"><i class="fas fa-wrench w3-padding-8" style="font-size:96px"></i></div>
+          <p>Fbx, Collada, glTF, 3ds...</p>
+          <p>Compression</p>
+          <p>Keyframe reduction</p>
+          <p>Command line tools</p>
+          <p>Offline libraries</p>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="w3-third">
+    <a class="a_reject" href="/ozz-animation/documentation/animation_runtime/">
+      <div class="w3-card-2">
+        <div class="w3-container w3-margin">
+          <div class="w3-xlarge w3-wide">Code</div>
+          <div class="w3-text-theme"><i class="fas fa-pencil-alt w3-padding-8" style="font-size:96px"></i></div>
+          <p>C++</p>
+          <p>Engine agnostic</p>
+          <p>Cache friendly</p>
+          <p>SIMD SOA math</p>
+          <p>MIT license</p>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<div class="w3-row w3-center">
+  <div class="w3-card-2 w3-margin">
+    
+<div id="sample_border">
+  <div class="w3-display-container">
+    <div id="sample_container" style="font-size:0; line-height:0;">
+      <canvas id="sample_canvas" class="w3-round w3-black w3-card-2" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    </div>
+  </div>
+  
+</div>
+<script>
+  var sample_canvas = document.getElementById("sample_canvas");
+  var sample_output = document.getElementById("sample_output");
+  
+  // Prevent emscripten from forcing scrolling on windw creation
+  setTimeout(() => {
+    sample_canvas.focus({ preventScroll: true });
+  }, 0);
+
+  function CheckWebGLSupport(canvas) {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) {
+      return [false, 'your browser/OS/drivers do not support WebGL2'];
+    } else {
+      return [true, 'WebGL is supported by your browser.'];
+    }
+  }
+  
+  var webgl_support = CheckWebGLSupport(sample_canvas);
+  if(!webgl_support[0]) {
+    OnSampleFailure(webgl_support[1]);
+  } else {
+    var Module = {
+      arguments: ['--resolution=6'],
+      preRun: [],
+      postRun: [],
+      print: (function() {
+        if (sample_output) sample_output.value = ''; // Clears browser cache
+        return function(text) {
+          text = Array.prototype.slice.call(arguments).join(' ');
+          console.log(text);
+          if (sample_output) {
+            sample_output.value += text + "\n";
+            sample_output.scrollTop = sample_output.scrollHeight; // Focus on bottom
+          }
+        };
+      })(),
+      printErr: function(text) {
+        text = Array.prototype.slice.call(arguments).join(' ');
+        console.error(text);
+      },
+      canvas: (() => {
+        var canvas = document.getElementById("sample_canvas");
+
+        // As a default initial behavior, pop up an alert when webgl context is lost. To make your
+        // application robust, you may want to override this behavior before shipping!
+        // See http://www.khronos.org/registry/webgl/specs/latest/1.0/#5.15.2
+        canvas.addEventListener("webglcontextlost", (e) => { alert('WebGL context lost. You will need to reload the page.'); e.preventDefault(); }, false);
+
+        return canvas;
+      })(),
+    };
+  }
+</script>
+<script async="" type="text/javascript" src="/ozz-animation/samples/emscripten/baked/sample_baked.js"></script>
+  </div>
+</div>
+
+<div class="w3-row-padding w3-center">
+  <a class="a_reject w3-third" href="/ozz-animation/samples/">
+    <div class="w3-card-2">
+      <div class="w3-container w3-margin">
+        <div class="w3-text-theme"><i class="fas fa-eye w3-padding-8" style="font-size:96px"></i></div>
+        <div class="w3-xlarge w3-wide">Samples</div>
+      </div>  
+    </div>
+  </a>
+  <a class="a_reject w3-third" href="/ozz-animation/documentation/">
+    <div class="w3-card-2">
+      <div class="w3-container w3-margin">
+        <div class="w3-text-theme"><i class="fas fa-forward w3-padding-8" style="font-size:96px"></i></div>
+        <div class="w3-xlarge w3-wide">Get started</div>
+      </div>  
+    </div>
+  </a>
+  <a class="a_reject w3-third" href="https://github.com/guillaumeblanc/ozz-animation/">
+    <div class="w3-card-2">
+      <div class="w3-container w3-margin">
+        <div class="w3-text-theme"><i class="fab fa-github w3-padding-8" style="font-size:96px"></i></div>
+        <div class="w3-xlarge w3-wide">Github</div>
+      </div>
+    </div>
+  </a>
+</div>
+
+  </div>
+
+<!-- END MAIN -->
+</div>
+
+    <footer class="w3-container w3-section w3-padding-32 w3-card-2 w3-theme w3-center">
+      <div class="w3-row-padding w3-center">
+        <div class="w3-col" style="width:33%">
+          <a class="a_reject" href="https://github.com/guillaumeblanc/ozz-animation/">
+            <i class="fab fa-github" aria-hidden="true"></i> Github
+          </a>
+        </div>  
+        <div class="w3-col" style="width:34%">
+          <a class="a_reject" href="https://twitter.com/jozz_sc/">
+            <i class="fab fa-twitter" aria-hidden="true"></i> Twitter
+          </a>
+        </div>
+        <div class="w3-col" style="width:33%">
+          <a class="a_reject" href="/ozz-animation/documentation/dashboard/">
+            <i class="fas fa-thermometer-full" aria-hidden="true"></i> Dashboard
+          </a>
+        </div>
+      </div>
+      <div class="w3-small"> 
+        <p>ozz-animation software and site are hosted at github and distributed under the MIT License.</p>
+        <p>Copyright© Guillaume Blanc ozz-animation</p>
+      </div>
+    </footer>
+
+      <script type="application/ld+json"> {
+    "@context": "http://schema.org",
+    "@type": "Code",
+    "url": "http://guillaumeblanc.github.io/ozz-animation/",
+    "author":  {
+      "@type": "Person",
+      "name": "Guillaume Blanc"
+    },
+    "copyrightHolder":  {
+      "@type": "Person",
+      "name": "Guillaume Blanc"
+    },
+    "keywords": ["skeletal","animation","library","engine","game","3d","c++","cpp","cplusplus","open","source","mit","skeleton","bone","joint","character","blending","skinning","ik","load","import","fbx","gltf","collada","dae","obj","directx","opengl","home","main"],
+    "image": "http://guillaumeblanc.github.io/ozz-animation/images/logo/ozz-grey-256.png",
+    "license": "https://github.com/guillaumeblanc/ozz-animation/blob/master/LICENSE.md",
+    "description": "ozz-animation is an open source c++ 3d skeletal animation library. It provides runtime character animation functionalities (sampling, blending...), with the toolset to import major DCC formats (Collada, Fbx, glTF...). It proposes a low-level renderer and game-engine agnostic implementation, focusing on performance and memory constraints with a data-oriented design."
+  } </script>
+  </body>
+</html>
+

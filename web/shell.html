@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kineti — 3D Table Tennis</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f141e;
+      --panel: #171f2e;
+      --border: #28354d;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #182235 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+      user-select: none;
+    }
+    header {
+      width: 100%;
+      max-width: 820px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    header h1 {
+      font-size: 1.1rem;
+      letter-spacing: 0.04em;
+      font-weight: 700;
+    }
+    #status {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .stage {
+      background: #0a0d14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    canvas#canvas {
+      display: block;
+      width: 800px;
+      height: 600px;
+      max-width: 100%;
+      border-radius: 6px;
+      outline: none;
+      cursor: crosshair;
+    }
+    footer {
+      width: 100%;
+      max-width: 820px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+    kbd {
+      background: #232e42;
+      border: 1px solid #384966;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.8rem;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>KINETI &mdash; 3D Table Tennis</h1>
+    <div id="status">Loading WebAssembly&hellip;</div>
+  </header>
+
+  <main class="stage">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  </main>
+
+  <footer>
+    <kbd>Move Mouse</kbd> Position Paddle &nbsp;&bull;&nbsp;
+    <kbd>Hold LMB</kbd> Left Swing &nbsp;&bull;&nbsp;
+    <kbd>Hold RMB</kbd> Right Swing &nbsp;&bull;&nbsp;
+    <strong>Drag Speed</strong> Shot Power &nbsp;&bull;&nbsp;
+    <kbd>WASD / Arrows</kbd> 2P &nbsp;&bull;&nbsp;
+    <kbd>Esc</kbd> Menu
+  </footer>
+
+  <script>
+    var statusElement = document.getElementById('status');
+    var canvasElement = document.getElementById('canvas');
+    canvasElement.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    canvasElement.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      statusElement.textContent = 'WebGL context lost. Please reload the page.';
+    }, false);
+
+    var Module = {
+      canvas: canvasElement,
+      setStatus: function (text) {
+        statusElement.textContent = text || 'Ready (WebGL2 + WASM)';
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function (left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        Module.setStatus(left ? 'Loading (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')...' : 'Ready (WebGL2 + WASM)');
+      },
+      onRuntimeInitialized: function () {
+        Module.setStatus('Ready (WebGL2 + WASM)');
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Build and temporary files
+build/
+build-wasm/
+zig-out/
+.zig-cache/
+.vs/
+*.o
+*.obj
+*.pdb
+*.exe
+*.dll
+*.lib
+*.a
+*.exp
+*.ilk
+*.suo
+*.user
+
+# Dependencies
+vendor/
+_deps/
+
+# Logs, databases, and scratch video captures
+*.log
+scores.db
+*.mp4
+!media/kineti_twitter.mp4
+
+# OS generated files
+.DS_Store
+Thumbs.db
