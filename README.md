@@ -1,5 +1,7 @@
 # Kineti
 
+**Play Online (WebAssembly):** <https://xyzzyapps.github.io/kineti/>
+
 **Kineti** is a 3D Table Tennis game and real-time C/C++17 game-engine sandbox powered by SDL2, OpenGL 3.3 Core / WebGL2 (OpenGL ES 3.0), Bullet Physics 3, Flecs ECS, SoLoud, Dear ImGui, SQLite3, and FFmpeg — built natively with **Zig 0.16 (`zig build` / Zig CC)** and compiled to WebAssembly with **Emscripten (`emcc`)**.
 
 ---
