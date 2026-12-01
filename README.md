@@ -1,26 +1,36 @@
 # Kineti
 
-**Play Online (WebAssembly):** <https://xyzzyapps.github.io/kineti/>
+**Kineti** is a cross-platform C/C++17 2D/3D game engine combining SDL2, OpenGL 3.3 Core / WebGL2 (OpenGL ES 3.0), Bullet Physics 3, Box2D 3.0, Flecs ECS, SoLoud audio, Dear ImGui, SQLite3, native UDP networking, and FFmpeg video capture — built natively with **Zig 0.16 (`zig build` / Zig CC)** and compiled to WebAssembly with **Emscripten (`emcc`)**.
 
-**Kineti** is a 3D Table Tennis game and real-time C/C++17 game-engine sandbox powered by SDL2, OpenGL 3.3 Core / WebGL2 (OpenGL ES 3.0), Bullet Physics 3, Flecs ECS, SoLoud, Dear ImGui, SQLite3, and FFmpeg — built natively with **Zig 0.16 (`zig build` / Zig CC)** and compiled to WebAssembly with **Emscripten (`emcc`)**.
-
----
-
-## Highlights & Features
-
-- **LMB / RMB Directional Swings & Drag-Speed Power:** Calm, upright paddle hover when moving the mouse unclicked; hold **Left Mouse Button (`LMB`)** to wind up and strike a **Left Swing**, or hold **Right Mouse Button (`RMB`)** to strike a **Right Swing**, with mouse drag speed controlling shot pace, topspin, and sidespin.
-- **3D Table Tennis Physics + Magnus Spin:** Rigid-body simulation in Bullet Physics (`3.25`) with table restitution, net collisions, Magnus spin deflection (`spin_y`, `spin_z`), camera shake, and additive GPU spark particles.
-- **Official Table Tennis Rules & Smart AI:** Enforces serve own-half bounce + net crossing, double-bounce faults, own-side bounce faults, volley faults, out-of-bounds calls, 2-point serve rotation, and 11-point sets (win by 2 with Deuce), plus a multi-directional AI that mixes deep corner drives, cross-court angles, and drop shots.
-- **Procedural Ping-Pong Audio:** Synthesizes crisp hollow table bounces (`"tok"`), wood/rubber paddle strikes (`"pock"`), net taps, and score chimes at 44.1 kHz via SoLoud (`loadRawWave16`).
-- **Native + Playable WebAssembly Build:**
-  - Native desktop build orchestrated directly by [build.zig](build.zig) (`zig build`) using Zig CC (Clang 21 targeting GNU ABI, zero MSVC dependencies).
-  - Browser build compiled with Emscripten (`emcc`) into [web/index.html](web/index.html), [web/index.js](web/index.js), and [web/index.wasm](web/index.wasm) using [web/shell.html](web/shell.html).
-- **Gameplay Video Capture & Social Export:** Built-in `--demo-record <seconds> <output.mp4>` capture mode via FFmpeg (`H.264 / yuv420p`) and a ready-to-share X/Twitter highlight clip at [media/kineti_twitter.mp4](media/kineti_twitter.mp4).
-- **Score Persistence & Diagnostics:** Parameterized SQLite3 score storage (`scores.db`), `spdlog` console/file telemetry (`app.log`), and optional Tracy instrumentation.
+**Live Engine Example (WebAssembly / WebGL2):** <https://xyzzyapps.github.io/kineti/>
 
 ---
 
-## Controls
+## Engine Architecture & Subsystems
+
+Kineti provides modular, C-ABI friendly engine subsystems under [include/](include/) and [src/](src/):
+
+- **Windowing & Rendering (`shader`, `particles`, `gl_compat`):** Cross-platform SDL2 + dual OpenGL 3.3 Core (`#version 330 core`) / WebGL2 (`#version 300 es`) shader wrapper, perspective lighting, camera shake, and additive GPU `GL_POINTS` spark particles.
+- **3D & 2D Physics (`physics_wrapper`, Box2D):** Rigid-body 3D simulation via Bullet Physics (`3.25`) paired with a Box2D (`v3.0.0`) 2D world step ready for hybrid 2D/3D tooling and gameplay.
+- **Entity Component System (`flecs`):** Static Flecs (`v4.0.0`) C API runtime synchronizing physics bodies, positions, renderables, and gameplay tags.
+- **Procedural & Sample Audio (`audio`):** Cross-platform SoLoud mixer with 44.1 kHz 16-bit procedural PCM synthesis (`loadRawWave16`).
+- **UI & HUD (`ui`):** Immediate-mode overlays and HUD windows built on Dear ImGui (`cimgui` SDL2 + OpenGL3 backends).
+- **Persistence (`db`):** Parameterized SQLite3 (`3.45.0`) storage (`scores.db`).
+- **Networking (`net`):** Zero-dependency non-blocking UDP socket layer (`winsock2` on Windows, POSIX sockets on Unix, stubbed cleanly on WebAssembly).
+- **Video Recording (`video`):** Native framebuffer capture via `glReadPixels` + `sws_scale` into H.264 MP4 (`libx264`), plus headless/automated `--demo-record` capture mode.
+- **Zero-MSVC Toolchain:** Native builds compile cleanly with **Zig 0.16** (`build.zig`), and browser builds compile with **Emscripten (`emcc`)** (`CMakeLists.txt` + [scripts/build-wasm.ps1](scripts/build-wasm.ps1)).
+
+---
+
+## Included Example: 3D Table Tennis
+
+The repository ships a complete 3D Table Tennis example built on the Kineti engine (`src/game.cpp`, `include/game.h`) featuring:
+
+- **LMB / RMB Directional Swings & Drag-Speed Power:** Calm, upright paddle hover while moving the mouse unclicked; hold **Left Mouse Button (`LMB`)** to strike a **Left Swing** or **Right Mouse Button (`RMB`)** to strike a **Right Swing**, with drag velocity controlling pace, topspin, and Magnus sidespin.
+- **Official Rules & Multi-Directional AI:** Enforces serve own-half bounce, net crossing, double-bounce faults, own-side faults, volley faults, out-of-bounds calls, 2-point serve rotation, and 11-point sets (win by 2 with Deuce), against an AI that mixes corner drives and drop shots.
+- **Synthesized Ping-Pong Audio & Highlight Reel:** Procedural table bounce (`"tok"`), paddle strike (`"pock"`), net tap, and score chimes; recorded showcase clip available at [media/kineti_twitter.mp4](media/kineti_twitter.mp4).
+
+### Example Controls
 
 | Action | Player 1 | Player 2 (2P Local) |
 | --- | --- | --- |
@@ -36,14 +46,14 @@
 
 ### Prerequisites
 - **Zig `0.16.0`** (uses bundled Clang / `zig cc` & `lld-link`, zero MSVC required)
-- All third-party library sources are cached under `vendor/*-src` via CMake FetchContent.
+- All third-party library sources cached under `vendor/*-src`
 
 ### Build, Run & Record
 ```powershell
 # Build ReleaseFast native executable into zig-out/bin/kineti.exe
 zig build -Doptimize=ReleaseFast
 
-# Build and launch Kineti (sets working directory to zig-out/bin)
+# Build and launch Kineti Engine with the Table Tennis example
 zig build run
 
 # Record a 14-second 60 FPS AI-vs-AI gameplay video -> zig-out/bin/raw_demo.mp4
@@ -60,7 +70,7 @@ ffmpeg -y -i zig-out/bin/raw_demo.mp4 -f lavfi -i anullsrc=r=44100:cl=stereo `
 
 ---
 
-## Building & Playing the WebAssembly Web Version
+## Building & Playing the WebAssembly Web Target
 
 ### Prerequisites
 - **Emscripten SDK (`emcc`)** + **CMake** + **Ninja**
@@ -71,12 +81,11 @@ ffmpeg -y -i zig-out/bin/raw_demo.mp4 -f lavfi -i anullsrc=r=44100:cl=stereo `
 zig build wasm
 ```
 
-### Play Locally in Your Browser
-Serve `web/` over any static HTTP server (required for `.wasm` MIME type loading):
+### Serve Locally
 ```powershell
 python -m http.server -d web 8080
 ```
-Then open <http://localhost:8080> in a WebGL2-capable browser. Right-click context menus are suppressed on the game canvas so **RMB Right Swing** works natively in-browser.
+Open <http://localhost:8080> in a WebGL2-capable browser, or play live on GitHub Pages at <https://xyzzyapps.github.io/kineti/>. Right-click context menus are suppressed on the canvas so **RMB Right Swing** works natively in-browser.
 
 ---
 
@@ -86,4 +95,4 @@ Then open <http://localhost:8080> in a WebGL2-capable browser. Right-click conte
 
 ## Technical Documentation
 
-For detailed module contracts, physics/audio/render architecture, and build matrix internals, see [SPEC.md](SPEC.md).
+For detailed engine module contracts, physics/audio/render architecture, and build matrix internals, see [SPEC.md](SPEC.md).

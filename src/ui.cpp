@@ -24,11 +24,14 @@ void ui_render(GameState* state, bool* vs_ai, bool* record_video) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 #ifdef __EMSCRIPTEN__
-    ImGui::SetNextWindowSize(ImVec2(270, 190), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(270, 215), ImGuiCond_Always);
 #else
-    ImGui::SetNextWindowSize(ImVec2(270, 225), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(270, 250), ImGuiCond_Always);
 #endif
-    ImGui::Begin("Kineti", NULL, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+    ImGui::Begin("Kineti Engine", NULL, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+    ImGui::TextDisabled("Example: 3D Table Tennis");
+    ImGui::Separator();
+    ImGui::Spacing();
 
     if (ImGui::Button("Play vs AI", ImVec2(-1, 36))) {
         if (vs_ai) *vs_ai = true;
