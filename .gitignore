@@ -28,3 +28,5 @@ scores.db
 # OS generated files
 .DS_Store
 Thumbs.db
+
+QUAKE/
