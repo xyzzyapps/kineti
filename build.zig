@@ -242,8 +242,9 @@ fn buildCommonLibs(ctx: LibCtx) CommonLibs {
 }
 
 fn addKinetiEngineIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
-    m.addIncludePath(b.path("include"));
-    m.addIncludePath(b.path("src"));
+    // Pong example headers/sources live under include/pong and src/pong.
+    m.addIncludePath(b.path("include/pong"));
+    m.addIncludePath(b.path("src/pong"));
     m.addIncludePath(b.path("vendor/glm-src"));
     m.addIncludePath(b.path("vendor/stb-src"));
     m.addIncludePath(b.path("vendor/spdlog-src/include"));
@@ -394,7 +395,7 @@ pub fn build(b: *std.Build) void {
         .link_libcpp = true,
     });
     const exe = b.addExecutable(.{
-        .name = "kineti",
+        .name = "kineti-pong",
         .root_module = exe_mod,
     });
 
@@ -417,7 +418,7 @@ pub fn build(b: *std.Build) void {
     };
 
     exe_mod.addCSourceFiles(.{
-        .root = b.path("src"),
+        .root = b.path("src/pong"),
         .files = engine_sources,
         .flags = &.{
             "-std=c++17",
@@ -497,33 +498,35 @@ pub fn build(b: *std.Build) void {
     }
 
     const install_assets = b.addInstallDirectory(.{
-        .source_dir = b.path("assets"),
+        .source_dir = b.path("assets/pong"),
         .install_dir = .bin,
-        .install_subdir = "assets",
+        .install_subdir = "assets/pong",
     });
     b.getInstallStep().dependOn(&install_assets.step);
 
     // --- `zig build run` ---
-    const run_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti{s}", .{
+    const run_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti-pong{s}", .{
         b.install_prefix,
         if (is_windows) ".exe" else "",
     })});
     run_cmd.setCwd(b.path("zig-out/bin"));
     run_cmd.step.dependOn(b.getInstallStep());
-    const run_step = b.step("run", "Run Kineti Engine (Table Tennis Example)");
+    const run_step = b.step("run-pong", "Run the Pong example (3D Table Tennis)");
     run_step.dependOn(&run_cmd.step);
+    b.step("run", "Alias for run-pong").dependOn(&run_cmd.step);
 
     // --- `zig build demo` ---
     const demo_cmd = b.addSystemCommand(&.{
-        b.fmt("{s}/bin/kineti{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
+        b.fmt("{s}/bin/kineti-pong{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
         "--demo-record",
         "14",
         "raw_demo.mp4",
     });
     demo_cmd.setCwd(b.path("zig-out/bin"));
     demo_cmd.step.dependOn(b.getInstallStep());
-    const demo_step = b.step("demo", "Record 14s synchronized H.264 + AAC AI-vs-AI gameplay video");
+    const demo_step = b.step("demo-pong", "Record 14s synchronized H.264 + AAC AI-vs-AI gameplay video");
     demo_step.dependOn(&demo_cmd.step);
+    b.step("demo", "Alias for demo-pong").dependOn(&demo_cmd.step);
 
     // =========================================================================
     // 2. WebAssembly Target (`zig build wasm` — 100% Zig compilation + em++ link)
@@ -573,7 +576,7 @@ pub fn build(b: *std.Build) void {
     wasm_ctx.configureModule(kineti_main_obj_mod, true);
     addKinetiEngineIncludes(kineti_main_obj_mod, b, true);
     kineti_main_obj_mod.addCSourceFile(.{
-        .file = b.path("src/main.cpp"),
+        .file = b.path("src/pong/main.cpp"),
         .flags = wasm_cpp_flags,
     });
     const kineti_main_obj = b.addObject(.{
@@ -584,7 +587,7 @@ pub fn build(b: *std.Build) void {
     const kineti_core_wasm = wasm_ctx.makeCppStaticLib("kineti_core_wasm");
     addKinetiEngineIncludes(kineti_core_wasm.root_module, b, true);
     kineti_core_wasm.root_module.addCSourceFiles(.{
-        .root = b.path("src"),
+        .root = b.path("src/pong"),
         .files = &.{
             "game.cpp",
             "audio.cpp",
@@ -621,9 +624,11 @@ pub fn build(b: *std.Build) void {
         "-sASSERTIONS=0",
         "--shell-file",
     });
-    em_link.addFileArg(b.path("web/shell.html"));
-    em_link.addArgs(&.{ "-o", "web/index.html" });
+    em_link.addFileArg(b.path("web/pong/shell.html"));
+    em_link.addArgs(&.{ "-o", "web/pong/index.html" });
 
-    const wasm_step = b.step("wasm", "Build playable Kineti WebAssembly bundle in web/ via Zig + Emscripten");
+    const wasm_pong_step = b.step("wasm-pong", "Build the Pong WebAssembly bundle in web/pong/");
+    wasm_pong_step.dependOn(&em_link.step);
+    const wasm_step = b.step("wasm", "Build all WebAssembly bundles in web/");
     wasm_step.dependOn(&em_link.step);
 }
