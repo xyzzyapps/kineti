@@ -70,11 +70,17 @@ static void main_loop_tick(void* arg) {
     ZoneScoped;
     AppState* app = (AppState*)arg;
 
-    Uint64 current_counter = SDL_GetPerformanceCounter();
-    float delta_time = app->demo_mode
-        ? (1.0f / 60.0f)
-        : (float)((double)(current_counter - app->last_counter) / (double)app->perf_freq);
-    app->last_counter = current_counter;
+    float delta_time = 1.0f / 60.0f;
+    if (!app->demo_mode) {
+        Uint64 current_counter = SDL_GetPerformanceCounter();
+        if (current_counter > app->last_counter && app->perf_freq > 0) {
+            delta_time = (float)((double)(current_counter - app->last_counter) / (double)app->perf_freq);
+        }
+        app->last_counter = current_counter;
+        if (delta_time <= 0.0f || delta_time > 0.1f) {
+            delta_time = 1.0f / 60.0f;
+        }
+    }
 
     int mouse_rel_x = 0;
     int mouse_rel_y = 0;
@@ -296,7 +302,7 @@ int main(int argc, char* argv[]) {
     glViewport(0, 0, 800, 600);
     glEnable(GL_DEPTH_TEST);
 
-    AppState app = {};
+    static AppState app = {};
     app.window = window;
     app.gl_context = gl_context;
     app.state = STATE_LOADING;

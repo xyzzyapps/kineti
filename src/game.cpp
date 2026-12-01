@@ -354,16 +354,28 @@ GameContext* game_init(AudioContext* audio_ctx, DBContext* db_ctx) {
     ECS_TAG(ctx->ecs, Racket);
     ECS_TAG(ctx->ecs, Ball);
     
-    // Register Systems
-    ECS_SYSTEM(ctx->ecs, PhysicsSystem, EcsOnUpdate, PhysicsBody, Position);
+    // Register Systems (typed terms avoid Flecs script/meta addons)
+    ecs_entity_desc_t sys_ent_desc = {};
+    sys_ent_desc.name = "PhysicsSystem";
+    ecs_id_t sys_add[2] = { ecs_pair(EcsDependsOn, EcsOnUpdate), 0 };
+    sys_ent_desc.add = sys_add;
+
+    ecs_system_desc_t sys_desc = {};
+    sys_desc.entity = ecs_entity_init(ctx->ecs, &sys_ent_desc);
+    sys_desc.query.terms[0].id = ecs_id(PhysicsBody);
+    sys_desc.query.terms[1].id = ecs_id(Position);
+    sys_desc.callback = PhysicsSystem;
+    ecs_system_init(ctx->ecs, &sys_desc);
 
     // Cache Flecs queries
     ecs_query_desc_t ball_q_desc = {};
-    ball_q_desc.expr = (char*)"Ball, Position";
+    ball_q_desc.terms[0].id = ecs_id(Ball);
+    ball_q_desc.terms[1].id = ecs_id(Position);
     ctx->ball_query = ecs_query_init(ctx->ecs, &ball_q_desc);
 
     ecs_query_desc_t render_q_desc = {};
-    render_q_desc.expr = (char*)"Position, Renderable";
+    render_q_desc.terms[0].id = ecs_id(Position);
+    render_q_desc.terms[1].id = ecs_id(Renderable);
     ctx->render_query = ecs_query_init(ctx->ecs, &render_q_desc);
     
     // Create 3D Table (top surface at y = +0.01) & Center Net in Bullet

@@ -45,50 +45,243 @@ fn collectFiles(
     return files.toOwnedSlice(allocator) catch @panic("OOM");
 }
 
-fn makeCppStaticLib(
+const LibCtx = struct {
     b: *std.Build,
-    name: []const u8,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    const mod = b.createModule(.{
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .link_libcpp = true,
+    is_wasm: bool,
+    emsdk_root: []const u8,
+
+    fn configureModule(self: LibCtx, m: *std.Build.Module, is_cpp: bool) void {
+        if (self.is_wasm) {
+            if (is_cpp) {
+                m.addIncludePath(.{
+                    .cwd_relative = self.b.fmt("{s}/upstream/emscripten/cache/sysroot/include/c++/v1", .{self.emsdk_root}),
+                });
+            }
+            m.addIncludePath(.{
+                .cwd_relative = self.b.fmt("{s}/upstream/emscripten/cache/sysroot/include/compat", .{self.emsdk_root}),
+            });
+            m.addIncludePath(.{
+                .cwd_relative = self.b.fmt("{s}/upstream/emscripten/cache/sysroot/include", .{self.emsdk_root}),
+            });
+            m.addIncludePath(.{
+                .cwd_relative = self.b.fmt("{s}/upstream/emscripten/cache/sysroot/include/SDL2", .{self.emsdk_root}),
+            });
+        }
+    }
+
+    fn makeCStaticLib(self: LibCtx, name: []const u8) *std.Build.Step.Compile {
+        const mod = self.b.createModule(.{
+            .target = self.target,
+            .optimize = self.optimize,
+            .link_libc = !self.is_wasm,
+        });
+        self.configureModule(mod, false);
+        return self.b.addLibrary(.{
+            .linkage = .static,
+            .name = name,
+            .root_module = mod,
+        });
+    }
+
+    fn makeCppStaticLib(self: LibCtx, name: []const u8) *std.Build.Step.Compile {
+        const mod = self.b.createModule(.{
+            .target = self.target,
+            .optimize = self.optimize,
+            .link_libc = !self.is_wasm,
+            .link_libcpp = !self.is_wasm,
+        });
+        self.configureModule(mod, true);
+        return self.b.addLibrary(.{
+            .linkage = .static,
+            .name = name,
+            .root_module = mod,
+        });
+    }
+};
+
+const CommonLibs = struct {
+    flecs: *std.Build.Step.Compile,
+    sqlite3: *std.Build.Step.Compile,
+    box2d: *std.Build.Step.Compile,
+    bullet: *std.Build.Step.Compile,
+    soloud: *std.Build.Step.Compile,
+    imgui: *std.Build.Step.Compile,
+};
+
+fn buildCommonLibs(ctx: LibCtx) CommonLibs {
+    const b = ctx.b;
+
+    // --- Flecs (static amalgamation) ---
+    const flecs = ctx.makeCStaticLib("flecs");
+    flecs.root_module.addIncludePath(b.path("vendor/flecs-src/include"));
+    const flecs_flags: []const []const u8 = if (ctx.is_wasm) &.{
+        "-std=gnu11",
+        "-Dflecs_STATIC",
+        "-DFLECS_CUSTOM_BUILD",
+        "-DFLECS_SYSTEM",
+        "-DFLECS_PIPELINE",
+        "-DFLECS_MODULE",
+        "-DFLECS_OS_API_IMPL",
+        "-Wno-everything",
+    } else &.{
+        "-std=gnu11",
+        "-Dflecs_STATIC",
+        "-Wno-everything",
+    };
+    flecs.root_module.addCSourceFile(.{
+        .file = b.path("vendor/flecs-src/flecs.c"),
+        .flags = flecs_flags,
     });
-    return b.addLibrary(.{
-        .linkage = .static,
-        .name = name,
-        .root_module = mod,
+
+    // --- SQLite3 ---
+    const sqlite3 = ctx.makeCStaticLib("sqlite3");
+    sqlite3.root_module.addIncludePath(b.path("vendor/sqlite3-src"));
+    sqlite3.root_module.addCSourceFile(.{
+        .file = b.path("vendor/sqlite3-src/sqlite3.c"),
+        .flags = &.{ "-std=gnu11", "-Wno-everything" },
     });
+
+    // --- Box2D 3.0 ---
+    const box2d = ctx.makeCStaticLib("box2d");
+    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/include"));
+    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/src"));
+    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/extern/simde"));
+    box2d.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/box2d-src/src"),
+        .files = collectFiles(b, "vendor/box2d-src/src", &.{".c"}, false),
+        .flags = &.{ "-std=c17", "-Wno-everything" },
+    });
+
+    // --- Bullet Physics 3.25 ---
+    const bullet = ctx.makeCppStaticLib("bullet");
+    bullet.root_module.addIncludePath(b.path("vendor/bullet-src/src"));
+    const bullet_flags: []const []const u8 = if (ctx.is_wasm)
+        &.{ "-std=c++17", "-fno-exceptions", "-Wno-everything" }
+    else
+        &.{ "-std=c++17", "-Wno-everything" };
+    for ([_][]const u8{
+        "vendor/bullet-src/src/LinearMath",
+        "vendor/bullet-src/src/BulletCollision",
+        "vendor/bullet-src/src/BulletDynamics",
+    }) |dir_path| {
+        bullet.root_module.addCSourceFiles(.{
+            .root = b.path(dir_path),
+            .files = collectFiles(b, dir_path, &.{".cpp"}, true),
+            .flags = bullet_flags,
+        });
+    }
+
+    // --- SoLoud (NULLDRIVER + Kineti SDL2 audio mixer/capture) ---
+    const soloud = ctx.makeCppStaticLib("soloud");
+    soloud.root_module.addIncludePath(b.path("vendor/soloud-src/include"));
+    const soloud_cpp_flags: []const []const u8 = if (ctx.is_wasm)
+        &.{ "-std=c++17", "-fno-exceptions", "-DWITH_NULL", "-Wno-everything" }
+    else
+        &.{ "-std=c++17", "-DWITH_NULL", "-Wno-everything" };
+    const soloud_c_flags: []const []const u8 = &.{ "-std=gnu11", "-DWITH_NULL", "-Wno-everything" };
+    soloud.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/soloud-src/src/core"),
+        .files = collectFiles(b, "vendor/soloud-src/src/core", &.{".cpp"}, false),
+        .flags = soloud_cpp_flags,
+    });
+    soloud.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/soloud-src/src/audiosource/wav"),
+        .files = collectFiles(b, "vendor/soloud-src/src/audiosource/wav", &.{".cpp"}, false),
+        .flags = soloud_cpp_flags,
+    });
+    soloud.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/soloud-src/src/audiosource/wav"),
+        .files = collectFiles(b, "vendor/soloud-src/src/audiosource/wav", &.{".c"}, false),
+        .flags = soloud_c_flags,
+    });
+    soloud.root_module.addCSourceFile(.{
+        .file = b.path("vendor/soloud-src/src/backend/null/soloud_null.cpp"),
+        .flags = soloud_cpp_flags,
+    });
+
+    // --- Dear ImGui ---
+    const imgui = ctx.makeCppStaticLib("imgui");
+    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+    if (!ctx.is_wasm) {
+        imgui.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
+    }
+    const imgui_flags: []const []const u8 = if (ctx.is_wasm) &.{
+        "-std=c++17",
+        "-fno-exceptions",
+        "-DIMGUI_IMPL_OPENGL_ES3",
+        "-Wno-everything",
+    } else &.{
+        "-std=c++17",
+        "-Wno-everything",
+    };
+    imgui.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/cimgui-src/imgui"),
+        .files = &.{
+            "imgui.cpp",
+            "imgui_draw.cpp",
+            "imgui_tables.cpp",
+            "imgui_widgets.cpp",
+            "imgui_demo.cpp",
+            "backends/imgui_impl_sdl2.cpp",
+            "backends/imgui_impl_opengl3.cpp",
+        },
+        .flags = imgui_flags,
+    });
+
+    return .{
+        .flecs = flecs,
+        .sqlite3 = sqlite3,
+        .box2d = box2d,
+        .bullet = bullet,
+        .soloud = soloud,
+        .imgui = imgui,
+    };
 }
 
-fn makeCStaticLib(
-    b: *std.Build,
-    name: []const u8,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    const mod = b.createModule(.{
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
-    return b.addLibrary(.{
-        .linkage = .static,
-        .name = name,
-        .root_module = mod,
-    });
+fn addKinetiEngineIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
+    m.addIncludePath(b.path("include"));
+    m.addIncludePath(b.path("src"));
+    m.addIncludePath(b.path("vendor/glm-src"));
+    m.addIncludePath(b.path("vendor/stb-src"));
+    m.addIncludePath(b.path("vendor/spdlog-src/include"));
+    m.addIncludePath(b.path("vendor/flecs-src/include"));
+    m.addIncludePath(b.path("vendor/box2d-src/include"));
+    m.addIncludePath(b.path("vendor/sqlite3-src"));
+    m.addIncludePath(b.path("vendor/soloud-src/include"));
+    m.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+    m.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+    m.addIncludePath(b.path("vendor/bullet-src/src"));
+    if (!is_wasm) {
+        m.addIncludePath(b.path("vendor/sdl2-src/include"));
+        m.addIncludePath(b.path("vendor/glew-src/include"));
+    }
 }
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const is_windows = target.result.os.tag == .windows;
+    const emsdk_root = b.option(
+        []const u8,
+        "emsdk",
+        "Path to Emscripten SDK root (used by `zig build wasm`)",
+    ) orelse "C:/Users/manic/Documents/dev-apps/emsdk";
 
-    // --- 1. SDL2 (static, compiled with Zig CC, zero MSVC) ---
-    const sdl2 = makeCStaticLib(b, "sdl2", target, optimize);
+    // =========================================================================
+    // 1. Native Desktop Target (Zig CC, zero MSVC, zero CMake)
+    // =========================================================================
+    const native_ctx = LibCtx{
+        .b = b,
+        .target = target,
+        .optimize = optimize,
+        .is_wasm = false,
+        .emsdk_root = emsdk_root,
+    };
+
+    const sdl2 = native_ctx.makeCStaticLib("sdl2");
     sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
     sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/src"));
     sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/src/video/khronos"));
@@ -185,102 +378,15 @@ pub fn build(b: *std.Build) void {
         });
     }
 
-    // --- 2. GLEW (static) ---
-    const glew = makeCStaticLib(b, "glew", target, optimize);
+    const glew = native_ctx.makeCStaticLib("glew");
     glew.root_module.addIncludePath(b.path("vendor/glew-src/include"));
     glew.root_module.addCSourceFile(.{
         .file = b.path("vendor/glew-src/src/glew.c"),
         .flags = &.{ "-DGLEW_STATIC", "-Wno-everything" },
     });
 
-    // --- 3. Flecs (static amalgamation) ---
-    const flecs = makeCStaticLib(b, "flecs", target, optimize);
-    flecs.root_module.addIncludePath(b.path("vendor/flecs-src/include"));
-    flecs.root_module.addCSourceFile(.{
-        .file = b.path("vendor/flecs-src/flecs.c"),
-        .flags = &.{ "-std=gnu11", "-Dflecs_STATIC", "-Wno-everything" },
-    });
+    const native_libs = buildCommonLibs(native_ctx);
 
-    // --- 4. SQLite3 ---
-    const sqlite3 = makeCStaticLib(b, "sqlite3", target, optimize);
-    sqlite3.root_module.addIncludePath(b.path("vendor/sqlite3-src"));
-    sqlite3.root_module.addCSourceFile(.{
-        .file = b.path("vendor/sqlite3-src/sqlite3.c"),
-        .flags = &.{ "-std=gnu11", "-Wno-everything" },
-    });
-
-    // --- 5. Box2D 3.0 ---
-    const box2d = makeCStaticLib(b, "box2d", target, optimize);
-    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/include"));
-    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/src"));
-    box2d.root_module.addIncludePath(b.path("vendor/box2d-src/extern/simde"));
-    box2d.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/box2d-src/src"),
-        .files = collectFiles(b, "vendor/box2d-src/src", &.{".c"}, false),
-        .flags = &.{ "-std=c17", "-Wno-everything" },
-    });
-
-    // --- 6. Bullet Physics 3.25 ---
-    const bullet = makeCppStaticLib(b, "bullet", target, optimize);
-    bullet.root_module.addIncludePath(b.path("vendor/bullet-src/src"));
-    const bullet_flags: []const []const u8 = &.{ "-std=c++17", "-Wno-everything" };
-    for ([_][]const u8{
-        "vendor/bullet-src/src/LinearMath",
-        "vendor/bullet-src/src/BulletCollision",
-        "vendor/bullet-src/src/BulletDynamics",
-    }) |dir_path| {
-        bullet.root_module.addCSourceFiles(.{
-            .root = b.path(dir_path),
-            .files = collectFiles(b, dir_path, &.{".cpp"}, true),
-            .flags = bullet_flags,
-        });
-    }
-
-    // --- 7. SoLoud (NULLDRIVER + Kineti SDL2 audio mixer/capture) ---
-    const soloud = makeCppStaticLib(b, "soloud", target, optimize);
-    soloud.root_module.addIncludePath(b.path("vendor/soloud-src/include"));
-    const soloud_cpp_flags: []const []const u8 = &.{ "-std=c++17", "-DWITH_NULL", "-Wno-everything" };
-    const soloud_c_flags: []const []const u8 = &.{ "-std=gnu11", "-DWITH_NULL", "-Wno-everything" };
-    soloud.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/soloud-src/src/core"),
-        .files = collectFiles(b, "vendor/soloud-src/src/core", &.{".cpp"}, false),
-        .flags = soloud_cpp_flags,
-    });
-    soloud.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/soloud-src/src/audiosource/wav"),
-        .files = collectFiles(b, "vendor/soloud-src/src/audiosource/wav", &.{".cpp"}, false),
-        .flags = soloud_cpp_flags,
-    });
-    soloud.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/soloud-src/src/audiosource/wav"),
-        .files = collectFiles(b, "vendor/soloud-src/src/audiosource/wav", &.{".c"}, false),
-        .flags = soloud_c_flags,
-    });
-    soloud.root_module.addCSourceFile(.{
-        .file = b.path("vendor/soloud-src/src/backend/null/soloud_null.cpp"),
-        .flags = soloud_cpp_flags,
-    });
-
-    // --- 8. Dear ImGui (via cimgui/imgui) ---
-    const imgui = makeCppStaticLib(b, "imgui", target, optimize);
-    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui"));
-    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
-    imgui.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
-    imgui.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/cimgui-src/imgui"),
-        .files = &.{
-            "imgui.cpp",
-            "imgui_draw.cpp",
-            "imgui_tables.cpp",
-            "imgui_widgets.cpp",
-            "imgui_demo.cpp",
-            "backends/imgui_impl_sdl2.cpp",
-            "backends/imgui_impl_opengl3.cpp",
-        },
-        .flags = &.{ "-std=c++17", "-Wno-everything" },
-    });
-
-    // --- Main Executable: Kineti ---
     const exe_mod = b.createModule(.{
         .target = target,
         .optimize = optimize,
@@ -292,38 +398,27 @@ pub fn build(b: *std.Build) void {
         .root_module = exe_mod,
     });
 
-    exe_mod.addIncludePath(b.path("include"));
-    exe_mod.addIncludePath(b.path("src"));
-    exe_mod.addIncludePath(b.path("vendor/glm-src"));
-    exe_mod.addIncludePath(b.path("vendor/stb-src"));
-    exe_mod.addIncludePath(b.path("vendor/spdlog-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/sdl2-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/glew-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/flecs-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/box2d-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/sqlite3-src"));
-    exe_mod.addIncludePath(b.path("vendor/soloud-src/include"));
-    exe_mod.addIncludePath(b.path("vendor/cimgui-src/imgui"));
-    exe_mod.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
-    exe_mod.addIncludePath(b.path("vendor/bullet-src/src"));
+    addKinetiEngineIncludes(exe_mod, b, false);
     if (is_windows) {
         exe_mod.addIncludePath(b.path("vendor/ffmpeg-src/include"));
     }
 
+    const engine_sources: []const []const u8 = &.{
+        "main.cpp",
+        "game.cpp",
+        "audio.cpp",
+        "db.cpp",
+        "net.cpp",
+        "video.cpp",
+        "ui.cpp",
+        "physics_wrapper.cpp",
+        "shader.cpp",
+        "particles.cpp",
+    };
+
     exe_mod.addCSourceFiles(.{
         .root = b.path("src"),
-        .files = &.{
-            "main.cpp",
-            "game.cpp",
-            "audio.cpp",
-            "db.cpp",
-            "net.cpp",
-            "video.cpp",
-            "ui.cpp",
-            "physics_wrapper.cpp",
-            "shader.cpp",
-            "particles.cpp",
-        },
+        .files = engine_sources,
         .flags = &.{
             "-std=c++17",
             "-DSDL_MAIN_HANDLED",
@@ -340,12 +435,12 @@ pub fn build(b: *std.Build) void {
 
     exe_mod.linkLibrary(sdl2);
     exe_mod.linkLibrary(glew);
-    exe_mod.linkLibrary(flecs);
-    exe_mod.linkLibrary(sqlite3);
-    exe_mod.linkLibrary(box2d);
-    exe_mod.linkLibrary(bullet);
-    exe_mod.linkLibrary(soloud);
-    exe_mod.linkLibrary(imgui);
+    exe_mod.linkLibrary(native_libs.flecs);
+    exe_mod.linkLibrary(native_libs.sqlite3);
+    exe_mod.linkLibrary(native_libs.box2d);
+    exe_mod.linkLibrary(native_libs.bullet);
+    exe_mod.linkLibrary(native_libs.soloud);
+    exe_mod.linkLibrary(native_libs.imgui);
 
     if (is_windows) {
         for ([_][]const u8{
@@ -415,7 +510,7 @@ pub fn build(b: *std.Build) void {
     })});
     run_cmd.setCwd(b.path("zig-out/bin"));
     run_cmd.step.dependOn(b.getInstallStep());
-    const run_step = b.step("run", "Run Kineti");
+    const run_step = b.step("run", "Run Kineti Engine (Table Tennis Example)");
     run_step.dependOn(&run_cmd.step);
 
     // --- `zig build demo` ---
@@ -427,18 +522,108 @@ pub fn build(b: *std.Build) void {
     });
     demo_cmd.setCwd(b.path("zig-out/bin"));
     demo_cmd.step.dependOn(b.getInstallStep());
-    const demo_step = b.step("demo", "Record 14s headless/windowed AI-vs-AI gameplay video");
+    const demo_step = b.step("demo", "Record 14s synchronized H.264 + AAC AI-vs-AI gameplay video");
     demo_step.dependOn(&demo_cmd.step);
 
-    // --- `zig build wasm` ---
-    const wasm_cmd = b.addSystemCommand(&.{
-        "pwsh",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "scripts/build-wasm.ps1",
+    // =========================================================================
+    // 2. WebAssembly Target (`zig build wasm` — 100% Zig compilation + em++ link)
+    // =========================================================================
+    const wasm_target = b.resolveTargetQuery(.{
+        .cpu_arch = .wasm32,
+        .os_tag = .emscripten,
     });
-    const wasm_step = b.step("wasm", "Build playable Kineti WebAssembly bundle in web/");
-    wasm_step.dependOn(&wasm_cmd.step);
+    const wasm_ctx = LibCtx{
+        .b = b,
+        .target = wasm_target,
+        .optimize = if (optimize == .Debug) .ReleaseFast else optimize,
+        .is_wasm = true,
+        .emsdk_root = emsdk_root,
+    };
+
+    const wasm_libs = buildCommonLibs(wasm_ctx);
+
+    const wasm_cpp_flags: []const []const u8 = &.{
+        "-std=c++17",
+        "-fno-exceptions",
+        "-DSPDLOG_NO_EXCEPTIONS",
+        "-DFMT_EXCEPTIONS=0",
+        "-Dflecs_STATIC",
+        "-DFLECS_NO_CPP",
+        "-DFLECS_CUSTOM_BUILD",
+        "-DFLECS_SYSTEM",
+        "-DFLECS_PIPELINE",
+        "-DFLECS_MODULE",
+        "-DFLECS_OS_API_IMPL",
+        "-DIMGUI_IMPL_OPENGL_ES3",
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-parameter",
+        "-Wno-missing-field-initializers",
+        "-Wno-macro-redefined",
+        "-Wno-bitwise-op-parentheses",
+        "-Wno-shift-op-parentheses",
+    };
+
+    const kineti_main_obj_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = wasm_ctx.optimize,
+        .link_libc = false,
+        .link_libcpp = false,
+    });
+    wasm_ctx.configureModule(kineti_main_obj_mod, true);
+    addKinetiEngineIncludes(kineti_main_obj_mod, b, true);
+    kineti_main_obj_mod.addCSourceFile(.{
+        .file = b.path("src/main.cpp"),
+        .flags = wasm_cpp_flags,
+    });
+    const kineti_main_obj = b.addObject(.{
+        .name = "kineti_main_wasm",
+        .root_module = kineti_main_obj_mod,
+    });
+
+    const kineti_core_wasm = wasm_ctx.makeCppStaticLib("kineti_core_wasm");
+    addKinetiEngineIncludes(kineti_core_wasm.root_module, b, true);
+    kineti_core_wasm.root_module.addCSourceFiles(.{
+        .root = b.path("src"),
+        .files = &.{
+            "game.cpp",
+            "audio.cpp",
+            "db.cpp",
+            "net.cpp",
+            "video.cpp",
+            "ui.cpp",
+            "physics_wrapper.cpp",
+            "shader.cpp",
+            "particles.cpp",
+        },
+        .flags = wasm_cpp_flags,
+    });
+
+    const empp_exe = b.fmt(
+        "{s}/upstream/emscripten/em++{s}",
+        .{ emsdk_root, if (@import("builtin").os.tag == .windows) ".exe" else "" },
+    );
+    const em_link = b.addSystemCommand(&.{empp_exe});
+    em_link.addArtifactArg(kineti_main_obj);
+    em_link.addArtifactArg(kineti_core_wasm);
+    em_link.addArtifactArg(wasm_libs.flecs);
+    em_link.addArtifactArg(wasm_libs.sqlite3);
+    em_link.addArtifactArg(wasm_libs.box2d);
+    em_link.addArtifactArg(wasm_libs.bullet);
+    em_link.addArtifactArg(wasm_libs.soloud);
+    em_link.addArtifactArg(wasm_libs.imgui);
+    em_link.addArgs(&.{
+        "-O2",
+        "-sUSE_SDL=2",
+        "-sMAX_WEBGL_VERSION=2",
+        "-sFULL_ES3=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sASSERTIONS=0",
+        "--shell-file",
+    });
+    em_link.addFileArg(b.path("web/shell.html"));
+    em_link.addArgs(&.{ "-o", "web/index.html" });
+
+    const wasm_step = b.step("wasm", "Build playable Kineti WebAssembly bundle in web/ via Zig + Emscripten");
+    wasm_step.dependOn(&em_link.step);
 }

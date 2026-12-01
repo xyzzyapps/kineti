@@ -1,6 +1,5 @@
 # Build and temporary files
 build/
-build-wasm/
 zig-out/
 .zig-cache/
 .vs/

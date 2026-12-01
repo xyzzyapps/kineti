@@ -2,11 +2,15 @@
 #include <imgui.h>
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_opengl3.h"
+#include <spdlog/spdlog.h>
 
 void ui_init(SDL_Window* window) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+#ifdef __EMSCRIPTEN__
+    io.IniFilename = nullptr;
+#endif
     
     ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext());
 #ifdef __EMSCRIPTEN__
@@ -55,7 +59,15 @@ void ui_render(GameState* state, bool* vs_ai, bool* record_video) {
     ImGui::End();
     
     ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    ImDrawData* draw_data = ImGui::GetDrawData();
+    static bool logged_first_menu = false;
+    if (!logged_first_menu) {
+        spdlog::info("ui_render: first menu frame (DisplaySize={}x{}, CmdLists={})",
+                     (int)io.DisplaySize.x, (int)io.DisplaySize.y,
+                     draw_data ? draw_data->CmdListsCount : 0);
+        logged_first_menu = true;
+    }
+    ImGui_ImplOpenGL3_RenderDrawData(draw_data);
 }
 
 void ui_render_hud(int score_p1, int score_p2, int current_server, bool vs_ai,

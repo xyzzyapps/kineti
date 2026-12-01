@@ -92,11 +92,14 @@ void bullet_reset_ball(BulletBody body, float x, float y, float z) {
     trans.setIdentity();
     trans.setOrigin(btVector3(x, y, z));
     rb->setWorldTransform(trans);
+    rb->setInterpolationWorldTransform(trans);
     if (rb->getMotionState()) {
         rb->getMotionState()->setWorldTransform(trans);
     }
     rb->setLinearVelocity(btVector3(0, 0, 0));
     rb->setAngularVelocity(btVector3(0, 0, 0));
+    rb->setInterpolationLinearVelocity(btVector3(0, 0, 0));
+    rb->setInterpolationAngularVelocity(btVector3(0, 0, 0));
     rb->clearForces();
     rb->activate(true);
 }
@@ -130,12 +133,7 @@ void bullet_get_position(BulletBody body, float* x, float* y, float* z) {
         return;
     }
     btRigidBody* rb = (btRigidBody*)body;
-    btTransform trans;
-    if (rb->getMotionState()) {
-        rb->getMotionState()->getWorldTransform(trans);
-    } else {
-        trans = rb->getWorldTransform();
-    }
+    const btTransform& trans = rb->getWorldTransform();
     if (x) *x = trans.getOrigin().getX();
     if (y) *y = trans.getOrigin().getY();
     if (z) *z = trans.getOrigin().getZ();
@@ -148,6 +146,7 @@ void bullet_set_position(BulletBody body, float x, float y, float z) {
     trans.setIdentity();
     trans.setOrigin(btVector3(x, y, z));
     rb->setWorldTransform(trans);
+    rb->setInterpolationWorldTransform(trans);
     if (rb->getMotionState()) {
         rb->getMotionState()->setWorldTransform(trans);
     }
