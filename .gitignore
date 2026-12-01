@@ -29,4 +29,5 @@ scores.db
 .DS_Store
 Thumbs.db
 
-QUAKE/
+
+!media/kineti_quake_demo.mp4

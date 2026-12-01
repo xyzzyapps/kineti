@@ -1,92 +1,93 @@
 # Kineti
 
-**Kineti** is a cross-platform C/C++17 2D/3D game engine combining SDL2, OpenGL 3.3 Core / WebGL2 (OpenGL ES 3.0), Bullet Physics 3, Box2D 3.0, Flecs ECS, SoLoud audio, Dear ImGui, SQLite3, native UDP networking, and FFmpeg video capture — built **100% with Zig 0.16 (`zig build`)** for both native desktop and WebAssembly (`em++` link).
+**Kineti** is a cross-platform C/C++17 2D/3D game engine built **100% with Zig 0.16 (`zig build`)** for both native desktop and WebAssembly / WebGL2 (`em++` link) — zero CMake and zero MSVC required.
 
-**Live Engine Example (WebAssembly / WebGL2):** <https://xyzzyapps.github.io/kineti/>
-
----
-
-## Engine Architecture & Subsystems
-
-Kineti provides modular, C-ABI friendly engine subsystems under [include/](include/) and [src/](src/):
-
-- **Windowing & Rendering (`shader`, `particles`, `gl_compat`):** Cross-platform SDL2 + dual OpenGL 3.3 Core (`#version 330 core`) / WebGL2 (`#version 300 es`) shader wrapper, perspective lighting, camera shake, and additive GPU `GL_POINTS` spark particles.
-- **3D & 2D Physics (`physics_wrapper`, Box2D):** Rigid-body 3D simulation via Bullet Physics (`3.25`) paired with a Box2D (`v3.0.0`) 2D world step ready for hybrid 2D/3D tooling and gameplay.
-- **Entity Component System (`flecs`):** Static Flecs (`v4.0.0`) C API runtime using typed `ecs_query_desc_t` term queries to synchronize physics bodies, positions, renderables, and gameplay tags across native and WASM builds.
-- **Procedural & Sample Audio (`audio`):** Cross-platform SoLoud `NULLDRIVER` mixer driven by a custom SDL2 stereo audio callback (`44.1 kHz`) with 16-bit procedural PCM synthesis (`loadRawWave16`) and deterministic offline/live PCM capture.
-- **UI & HUD (`ui`):** Immediate-mode overlays and HUD windows built on Dear ImGui (`cimgui` SDL2 + OpenGL3/GLES3 backends).
-- **Persistence (`db`):** Parameterized SQLite3 (`3.45.0`) storage (`scores.db`).
-- **Networking (`net`):** Zero-dependency non-blocking UDP socket layer (`winsock2` on Windows, POSIX sockets on Unix, stubbed cleanly on WebAssembly).
-- **Video + Audio Recording (`video`):** Native framebuffer capture (`glReadPixels` + `sws_scale` into H.264) muxed with synchronized `44.1 kHz` stereo AAC game audio via FFmpeg (supports both interactive `Record MP4` and deterministic `--demo-record` mode).
-- **Pure Zig 0.16 Build System ([build.zig](build.zig)):** Compiles all C/C++ third-party libraries and engine sources natively (`zig build`) and for WebAssembly (`zig build wasm`) directly via Zig CC/LLVM — no external CMake or MSVC required.
+**Live WebAssembly Examples (WebGL2):** <https://xyzzyapps.github.io/kineti/>
+- **Quake Rig-Driven Skeletal Sandbox:** <https://xyzzyapps.github.io/kineti/quake/>
+- **3D Table Tennis:** <https://xyzzyapps.github.io/kineti/pong/>
 
 ---
 
-## Included Example: 3D Table Tennis
+## Engine Subsystems & Capabilities
 
-The repository ships a complete 3D Table Tennis example built on the Kineti engine (`src/game.cpp`, `include/game.h`) featuring:
-
-- **LMB / RMB Directional Swings & Drag-Speed Power:** Calm, upright paddle hover while moving the mouse unclicked; hold **Left Mouse Button (`LMB`)** to strike a **Left Swing** or **Right Mouse Button (`RMB`)** to strike a **Right Swing**, with drag velocity controlling pace, topspin, and Magnus sidespin.
-- **Official Rules & Multi-Directional AI:** Enforces serve own-half bounce, net crossing, double-bounce faults, own-side faults, volley faults, out-of-bounds calls, 2-point serve rotation, and 11-point sets (win by 2 with Deuce), against an AI that mixes corner drives and drop shots.
-- **Synthesized Ping-Pong Audio & Highlight Reel:** Procedural table bounce (`"tok"`), paddle strike (`"pock"`), net tap, and score chimes; recorded showcase clip with live audio available at [media/kineti_twitter.mp4](media/kineti_twitter.mp4).
-
-### Example Controls
-
-| Action | Player 1 | Player 2 (2P Local) |
-| --- | --- | --- |
-| Move Paddle | `Mouse Move` or `W A S D` | `Arrow Keys` |
-| Left Swing | Hold `Left Mouse Button` + Drag Speed = Power | Auto / Velocity Aim |
-| Right Swing | Hold `Right Mouse Button` + Drag Speed = Power | Auto / Velocity Aim |
-| Rematch (after Game Over) | `Space` or HUD `Rematch` button | `Space` |
-| Return to Menu | `Esc` | `Esc` |
+- **Physics (3D & 2D):** Jolt Physics (`5.2.0`, single-threaded job system on WASM, multi-threaded thread pool natively, `CharacterVirtual`, `CastRay`, `GroupFilterTable`, `SwingTwistConstraint` ragdolls), Bullet Physics (`3.25`), and Box2D (`v3.0.0`).
+- **Skeletal Animation (`ozz-animation`):** Runtime sampling (`SamplingJob`), weighted pose blending (`BlendingJob`), local-to-model evaluation (`LocalToModelJob`), and offline skeleton/animation compilation (`SkeletonBuilder`, `AnimationBuilder`) compiled with Zig (`OZZ_BUILD_SIMD_REF` on WASM).
+- **Asset Pipeline (`Assimp 5.3.0` -> `kineti-import`):** Native `kineti-import` tool converts glTF 2.0 assets via Assimp into compact runtime `.ozz` skeletons/animations, binary weighted `.kskin` meshes (`joints[4]` integer attributes + normalized weights + embedded textures), and auto-generated `*_rig.json` collision shapes & joint constraints.
+- **Windowing & Rendering:** SDL2 + OpenGL 3.3 Core / WebGL2 (OpenGL ES 3.0) with dual-profile shaders, oriented wireframe/lit primitive debug rendering, additive GPU `GL_POINTS` spark particles, and 64-joint linear-blend skinning.
+- **ECS (`flecs` v4.0.0), UI (`Dear ImGui`), Persistence (`sqlite3`), UDP Networking (`net`), Procedural Audio (`SoLoud NULLDRIVER` + SDL2 stereo callback), & FFmpeg H.264 + AAC Recording (`video`).**
+- **Official Vendor References:** Tracked documentation for all vendored libraries lives in [vendor-docs/](vendor-docs/) alongside direct links to upstream sample suites in [vendor-examples/](vendor-examples/).
 
 ---
 
-## Building & Running with Zig 0.16
+## Included Examples
+
+### 1. Quake Rig-Driven Skeletal Sandbox (`src/quake/`, `kineti-quake`)
+Built around a **decoupled physics/bones architecture** where gameplay logic never touches meshes — only `ozz` bone poses and oriented **Jolt Physics** collision shapes:
+- **Runtime-Swappable Weighted Skins (`.kskin`):** Press **`M`** (or click HUD radio buttons) at any time to cycle between **`None (Bones + Colliders Only)`**, **`CesiumMan`**, and **`CyberTrooper`** without disturbing physics, AI, or skeletal poses.
+- **Animated ↔ Ragdoll ↔ Blend Modes:** Enemies walk grounded on `CharacterVirtual` capsules driven by `walkAnim`, transition into `GroupFilterTable`-isolated `SwingTwistConstraint` ragdolls on death or **`R`**, and blend smoothly back into animation via `ozz::animation::BlendingJob`.
+- **Combat, Hitboxes & JSON Levels:** True Quake air-strafing (`CharacterController`), Hitscan (`1`, raycast with per-bone `hitMultiplier` and `2.5x` headshots) and Projectile (`2`, sphere launcher with `ContactListener`), Enemy AI line-of-sight state machine, and data-driven arenas ([assets/quake/levels/test.json](assets/quake/levels/test.json)).
+- **Recorded Showcase (`1280x720` `60 fps` H.264 + AAC):** [media/kineti_quake_demo.mp4](media/kineti_quake_demo.mp4).
+
+| Action | Quake Sandbox Controls |
+| --- | --- |
+| Move / Jump | `W A S D` / `Space` |
+| Look / Lock Aim | `Click Canvas` + `Mouse Move` |
+| Release Cursor | `Esc` (without exiting) |
+| Fire Weapon | `Left Mouse Button` |
+| Switch Weapon | `1` (Hitscan Rail) / `2` (Projectile Sphere) |
+| Swap Visual Skin Live | `M` (`None` → `CesiumMan` → `CyberTrooper`) |
+| Toggle Overlays | `F1` Bones / `F2` Oriented Colliders / `F3` Skin Mesh |
+| Ragdoll / Blend / Respawn | `R` (Ragdoll ↔ Recover) / `E` (Respawn Enemies) |
+
+### 2. 3D Table Tennis (`src/pong/`, `include/pong/`, `kineti-pong`)
+Complete physics table tennis example on **Bullet Physics** + **Flecs C API** + **SoLoud** + GPU spark particles:
+- Hold **`LMB`** / **`RMB`** for Left/Right directional swings with drag-speed power & Magnus topspin/sidespin, `Space` rematch, `Esc` menu, SQLite score persistence, and procedural ping-pong SFX.
+- **Recorded Showcase:** [media/kineti_twitter.mp4](media/kineti_twitter.mp4).
+
+---
+
+## Building, Testing & Running with Zig 0.16
 
 ### Prerequisites
-- **Zig `0.16.0`** (compiles both native x86_64/Unix and `wasm32-emscripten` targets)
-- **Emscripten SDK (`emsdk`)** (sysroot headers, SDL2 WASM port, and `em++` linker for `zig build wasm`; default `-Demsdk=C:/Users/manic/Documents/dev-apps/emsdk`)
+- **Zig `0.16.0`** (compiles all native and `wasm32-emscripten` static libraries and binaries)
+- **Emscripten SDK (`emsdk`)** for `zig build wasm` (default `-Demsdk=C:/Users/manic/Documents/dev-apps/emsdk`)
 - Third-party library sources under `vendor/*-src`
 
-### Native Desktop Build, Run & Record
+### Native Commands
 ```powershell
-# Build ReleaseFast native executable -> zig-out/bin/kineti.exe
+# Build everything (kineti-pong, kineti-quake, kineti-import)
 zig build -Doptimize=ReleaseFast
 
-# Build and launch Kineti Engine with the Table Tennis example
-zig build run
+# Run examples natively
+zig build run-quake
+zig build run-pong
 
-# Record a 14-second 60 FPS AI-vs-AI gameplay video with real game audio -> zig-out/bin/raw_demo.mp4
-zig build demo
+# Run all 8 headless Quake skeletal/physics/AI self-tests (no window required)
+zig build test-quake -Doptimize=ReleaseFast
+
+# Record synchronized H.264 + AAC demo videos
+zig build demo-quake   # -> zig-out/bin/raw_quake_demo.mp4 (9s)
+zig build demo-pong    # -> zig-out/bin/raw_demo.mp4 (14s)
+
+# Convert a glTF 2.0 model into baked .ozz + .kskin + rig.json
+.\zig-out\bin\kineti-import.exe <input.gltf> <out_dir> <base_name> [--skin-only] [--skin-name <name>] [--verify]
 ```
 
-To transcode a captured clip into an X/Twitter-compatible `1280x720` `60 fps` MP4 (`H.264 High + AAC`):
+### WebAssembly Commands
 ```powershell
-ffmpeg -y -i zig-out/bin/raw_demo.mp4 `
-  -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=#141A24" `
-  -c:v libx264 -profile:v high -level 4.0 -pix_fmt yuv420p -r 60 -crf 20 `
-  -c:a aac -b:a 128k -movflags +faststart media/kineti_twitter.mp4
-```
-
-### WebAssembly Build & Play Online
-```powershell
-# Compile engine + libraries to wasm32-emscripten with Zig and link via em++ -> web/index.html, index.js, index.wasm
+# Compile both examples to WASM with Zig and link via em++ -> web/
 zig build wasm -Doptimize=ReleaseFast
-# Or specify custom Emscripten SDK path:
-zig build wasm -Doptimize=ReleaseFast -Demsdk=path/to/emsdk
+# Or build individually:
+zig build wasm-quake -Doptimize=ReleaseFast
+zig build wasm-pong -Doptimize=ReleaseFast
 
-# Serve locally in a browser
+# Serve the landing page + both WebGL2 apps locally
 python -m http.server -d web 8080
 ```
-Open <http://localhost:8080> in a WebGL2-capable browser, or play live on GitHub Pages at <https://xyzzyapps.github.io/kineti/>. Right-click context menus are suppressed on the canvas so **RMB Right Swing** works natively in-browser.
+Open <http://localhost:8080>, or play online at <https://xyzzyapps.github.io/kineti/>.
 
 ---
 
-## License
+## License & Docs
 
-**Kineti** is licensed under the **PolyForm Noncommercial License 1.0.0** — free for personal, educational, hobbyist, and noncommercial research use. See [LICENSE.md](LICENSE.md) for the full license text (`Copyright (c) 2026 Xyzzy Apps <xyzzyapps@gmail.com>`).
-
-## Technical Documentation
-
-For detailed engine module contracts, physics/audio/render architecture, and Zig build matrix internals, see [SPEC.md](SPEC.md).
+**Kineti** is licensed under the **PolyForm Noncommercial License 1.0.0** (`Copyright (c) 2026 Xyzzy Apps <xyzzyapps@gmail.com>`). See [LICENSE.md](LICENSE.md). For architectural details, module layout, and asset binary formats, see [SPEC.md](SPEC.md).

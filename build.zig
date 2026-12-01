@@ -241,6 +241,149 @@ fn buildCommonLibs(ctx: LibCtx) CommonLibs {
     };
 }
 
+// ---------------------------------------------------------------------------
+// Quake example libraries: Jolt Physics, ozz-animation (runtime / offline) and
+// Assimp (glTF 2.0 importer, native-only tool).
+// ---------------------------------------------------------------------------
+fn concatFlags(b: *std.Build, parts: []const []const []const u8) []const []const u8 {
+    return std.mem.concat(b.allocator, []const u8, parts) catch @panic("OOM");
+}
+
+/// Compile definitions that MUST be identical for the Jolt library and every
+/// translation unit that includes Jolt headers (otherwise ABI mismatch).
+fn joltDefines(ctx: LibCtx) []const []const u8 {
+    return if (ctx.optimize == .Debug) &.{"-DJPH_ENABLE_ASSERTS"} else &.{};
+}
+
+/// Compile definitions shared by ozz and its consumers.
+fn ozzDefines(ctx: LibCtx) []const []const u8 {
+    return if (ctx.is_wasm) &.{"-DOZZ_BUILD_SIMD_REF"} else &.{};
+}
+
+fn buildJolt(ctx: LibCtx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    const lib = ctx.makeCppStaticLib("jolt");
+    lib.root_module.addIncludePath(b.path("vendor/joltphysics-src"));
+    const base: []const []const u8 = if (ctx.is_wasm)
+        &.{ "-std=c++17", "-fno-exceptions", "-include", "vendor-config/jolt_wasm_prefix.h", "-Wno-everything" }
+    else
+        &.{ "-std=c++17", "-Wno-everything" };
+    lib.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/joltphysics-src/Jolt"),
+        .files = collectFiles(b, "vendor/joltphysics-src/Jolt", &.{".cpp"}, true),
+        .flags = concatFlags(b, &.{ base, joltDefines(ctx) }),
+    });
+    return lib;
+}
+
+fn buildOzzRuntime(ctx: LibCtx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    const lib = ctx.makeCppStaticLib("ozz_runtime");
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src/include"));
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src/src"));
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src"));
+    const base: []const []const u8 = if (ctx.is_wasm)
+        &.{ "-std=c++17", "-fno-exceptions", "-Wno-everything" }
+    else
+        &.{ "-std=c++17", "-Wno-everything" };
+    const flags = concatFlags(b, &.{ base, ozzDefines(ctx) });
+    for ([_]struct { dir: []const u8, rec: bool }{
+        .{ .dir = "vendor/ozz_animation-src/src/base", .rec = true },
+        .{ .dir = "vendor/ozz_animation-src/src/animation/runtime", .rec = false },
+        .{ .dir = "vendor/ozz_animation-src/src/geometry/runtime", .rec = false },
+    }) |entry| {
+        lib.root_module.addCSourceFiles(.{
+            .root = b.path(entry.dir),
+            .files = collectFiles(b, entry.dir, &.{".cc"}, entry.rec),
+            .flags = flags,
+        });
+    }
+    return lib;
+}
+
+fn buildOzzOffline(ctx: LibCtx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    const lib = ctx.makeCppStaticLib("ozz_offline");
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src/include"));
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src/src"));
+    lib.root_module.addIncludePath(b.path("vendor/ozz_animation-src"));
+    lib.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/ozz_animation-src/src/animation/offline"),
+        .files = collectFiles(b, "vendor/ozz_animation-src/src/animation/offline", &.{".cc"}, false),
+        .flags = concatFlags(b, &.{ &.{ "-std=c++17", "-Wno-everything" }, ozzDefines(ctx) }),
+    });
+    return lib;
+}
+
+/// Assimp built as a minimal glTF 2.0-only importer (no exporters). Native only.
+fn buildAssimp(ctx: LibCtx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    const lib = ctx.makeCppStaticLib("assimp");
+    const m = lib.root_module;
+    for ([_][]const u8{
+        "vendor-config/assimp",
+        "vendor-config/zlib",
+        "vendor/assimp-src/include",
+        "vendor/assimp-src",
+        "vendor/assimp-src/code",
+        "vendor/assimp-src/contrib/rapidjson/include",
+        "vendor/assimp-src/contrib/pugixml/src",
+        "vendor/assimp-src/contrib/zlib",
+        "vendor/assimp-src/contrib/unzip",
+        "vendor/assimp-src/contrib/utf8cpp/source",
+        "vendor/assimp-src/contrib/stb",
+    }) |inc| m.addIncludePath(b.path(inc));
+
+    const disabled = [_][]const u8{
+        "3D",   "3DS",   "3MF",     "AC",      "AMF",  "ASE",  "ASSBIN",  "B3D",   "BLEND", "BVH",
+        "C4D",  "COB",   "COLLADA", "CSM",     "DXF",  "FBX",  "GLTF1",   "HMP",   "IFC",   "IQM",
+        "IRR",  "IRRMESH", "LWO",   "LWS",     "M3D",  "MD2",  "MD3",     "MD5",   "MDC",   "MDL",
+        "MMD",  "MS3D",  "NDO",     "NFF",     "OBJ",  "OFF",  "OGRE",    "OPENGEX", "PLY", "Q3BSP",
+        "Q3D",  "RAW",   "SIB",     "SMD",     "STEP", "STL",  "TERRAGEN", "X",    "X3D",   "XGL",
+    };
+    var flag_list: std.ArrayList([]const u8) = .empty;
+    flag_list.appendSlice(b.allocator, &.{
+        "-std=c++17",
+        "-Wno-everything",
+        "-DASSIMP_BUILD_NO_EXPORT",
+        "-DRAPIDJSON_HAS_STDSTRING=1",
+        "-DOPENDDL_STATIC_LIBARY",
+        "-D_CRT_SECURE_NO_WARNINGS",
+    }) catch @panic("OOM");
+    for (disabled) |name| {
+        flag_list.append(b.allocator, b.fmt("-DASSIMP_BUILD_NO_{s}_IMPORTER", .{name})) catch @panic("OOM");
+    }
+    const cpp_flags = flag_list.toOwnedSlice(b.allocator) catch @panic("OOM");
+
+    for ([_][]const u8{
+        "vendor/assimp-src/code/Common",
+        "vendor/assimp-src/code/CApi",
+        "vendor/assimp-src/code/Material",
+        "vendor/assimp-src/code/PostProcessing",
+        "vendor/assimp-src/code/Geometry",
+    }) |dir| {
+        m.addCSourceFiles(.{
+            .root = b.path(dir),
+            .files = collectFiles(b, dir, &.{".cpp"}, false),
+            .flags = cpp_flags,
+        });
+    }
+    m.addCSourceFile(.{ .file = b.path("vendor/assimp-src/code/AssetLib/glTF2/glTF2Importer.cpp"), .flags = cpp_flags });
+    m.addCSourceFile(.{ .file = b.path("vendor/assimp-src/code/AssetLib/glTF/glTFCommon.cpp"), .flags = cpp_flags });
+    m.addCSourceFile(.{ .file = b.path("vendor/assimp-src/contrib/pugixml/src/pugixml.cpp"), .flags = cpp_flags });
+
+    const c_flags: []const []const u8 = &.{ "-std=gnu11", "-Wno-everything", "-DNOCRYPT" };
+    for ([_][]const u8{
+        "adler32", "compress", "crc32",  "deflate", "infback", "inffast",
+        "inflate", "inftrees", "trees",  "uncompr", "zutil",
+    }) |z| {
+        m.addCSourceFile(.{ .file = b.path(b.fmt("vendor/assimp-src/contrib/zlib/{s}.c", .{z})), .flags = c_flags });
+    }
+    m.addCSourceFile(.{ .file = b.path("vendor/assimp-src/contrib/unzip/unzip.c"), .flags = c_flags });
+    m.addCSourceFile(.{ .file = b.path("vendor/assimp-src/contrib/unzip/ioapi.c"), .flags = c_flags });
+    return lib;
+}
+
 fn addKinetiEngineIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
     // Pong example headers/sources live under include/pong and src/pong.
     m.addIncludePath(b.path("include/pong"));
@@ -261,8 +404,37 @@ fn addKinetiEngineIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) v
     }
 }
 
-pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
+fn addQuakeIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
+    m.addIncludePath(b.path("src/quake"));
+    m.addIncludePath(b.path("vendor/joltphysics-src"));
+    m.addIncludePath(b.path("vendor/ozz_animation-src/include"));
+    m.addIncludePath(b.path("vendor/nlohmann_json-src/include"));
+    m.addIncludePath(b.path("vendor/glm-src"));
+    m.addIncludePath(b.path("vendor/stb-src"));
+    m.addIncludePath(b.path("vendor/spdlog-src/include"));
+    m.addIncludePath(b.path("vendor/flecs-src/include"));
+    m.addIncludePath(b.path("vendor/soloud-src/include"));
+    m.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+    m.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+    if (!is_wasm) {
+        m.addIncludePath(b.path("vendor/sdl2-src/include"));
+        m.addIncludePath(b.path("vendor/glew-src/include"));
+    }
+}
+
+fn linkNativeSystemLibs(m: *std.Build.Module, is_windows: bool) void {
+    if (is_windows) {
+        for ([_][]const u8{
+            "opengl32", "ws2_32", "winmm",   "gdi32",   "user32",  "kernel32", "ole32",
+            "oleaut32", "imm32",  "version", "setupapi", "uuid",    "advapi32", "shell32",
+            "dinput8",  "cfgmgr32", "dxguid",
+        }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
+    } else {
+        for ([_][]const u8{ "GL", "dl", "pthread" }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
+    }
+}
+
+pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const is_windows = target.result.os.tag == .windows;
     const emsdk_root = b.option(
@@ -529,6 +701,139 @@ pub fn build(b: *std.Build) void {
     b.step("demo", "Alias for demo-pong").dependOn(&demo_cmd.step);
 
     // =========================================================================
+    // 1b. Quake example (native): rig-driven, model-swappable skeletal sandbox
+    // =========================================================================
+    const jolt = buildJolt(native_ctx);
+    const ozz_runtime = buildOzzRuntime(native_ctx);
+    const ozz_offline = buildOzzOffline(native_ctx);
+    const assimp = buildAssimp(native_ctx);
+
+    const quake_flags = concatFlags(b, &.{
+        &.{
+            "-std=c++17",
+            "-DSDL_MAIN_HANDLED",
+            "-DGLEW_STATIC",
+            "-Dflecs_STATIC",
+            "-DJSON_NOEXCEPTION",
+            "-DNOMINMAX",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-missing-field-initializers",
+        },
+        joltDefines(native_ctx),
+        ozzDefines(native_ctx),
+    });
+
+    const quake_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .link_libcpp = true,
+    });
+    addQuakeIncludes(quake_mod, b, false);
+    quake_mod.addIncludePath(b.path("include/pong"));
+    if (is_windows) {
+        quake_mod.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+    }
+    quake_mod.addCSourceFiles(.{
+        .root = b.path("src/quake"),
+        .files = collectFiles(b, "src/quake", &.{".cpp"}, true),
+        .flags = quake_flags,
+    });
+    quake_mod.addCSourceFile(.{
+        .file = b.path("src/pong/video.cpp"),
+        .flags = quake_flags,
+    });
+    quake_mod.linkLibrary(sdl2);
+    quake_mod.linkLibrary(glew);
+    quake_mod.linkLibrary(jolt);
+    quake_mod.linkLibrary(ozz_runtime);
+    quake_mod.linkLibrary(native_libs.soloud);
+    quake_mod.linkLibrary(native_libs.imgui);
+    if (is_windows) {
+        for ([_][]const u8{
+            "vendor/ffmpeg-src/lib/libavcodec.dll.a",
+            "vendor/ffmpeg-src/lib/libavformat.dll.a",
+            "vendor/ffmpeg-src/lib/libavutil.dll.a",
+            "vendor/ffmpeg-src/lib/libswscale.dll.a",
+        }) |imp_lib| {
+            quake_mod.addObjectFile(b.path(imp_lib));
+        }
+    } else {
+        for ([_][]const u8{ "avcodec", "avformat", "avutil", "swscale" }) |sys_lib| {
+            quake_mod.linkSystemLibrary(sys_lib, .{});
+        }
+    }
+    linkNativeSystemLibs(quake_mod, is_windows);
+
+    const quake_exe = b.addExecutable(.{ .name = "kineti-quake", .root_module = quake_mod });
+    const install_quake = b.addInstallArtifact(quake_exe, .{});
+    b.getInstallStep().dependOn(&install_quake.step);
+
+    const install_quake_assets = b.addInstallDirectory(.{
+        .source_dir = b.path("assets/quake"),
+        .install_dir = .bin,
+        .install_subdir = "assets/quake",
+    });
+    b.getInstallStep().dependOn(&install_quake_assets.step);
+
+    const run_quake_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti-quake{s}", .{
+        b.install_prefix,
+        if (is_windows) ".exe" else "",
+    })});
+    run_quake_cmd.setCwd(b.path("zig-out/bin"));
+    if (b.args) |args| run_quake_cmd.addArgs(args);
+    run_quake_cmd.step.dependOn(b.getInstallStep());
+    b.step("run-quake", "Run the Quake example (rig-driven skeletal sandbox)").dependOn(&run_quake_cmd.step);
+
+    // Headless self-tests (no window): physics, rig, ragdoll, AI, weapons...
+    const test_quake_cmd = b.addSystemCommand(&.{
+        b.fmt("{s}/bin/kineti-quake{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
+        "--selftest",
+    });
+    test_quake_cmd.setCwd(b.path("zig-out/bin"));
+    test_quake_cmd.step.dependOn(b.getInstallStep());
+    b.step("test-quake", "Run Quake headless self-tests").dependOn(&test_quake_cmd.step);
+
+    // Record synchronized H.264 + AAC Quake gameplay video
+    const demo_quake_cmd = b.addSystemCommand(&.{
+        b.fmt("{s}/bin/kineti-quake{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
+        "--demo-record",
+        "9",
+        "raw_quake_demo.mp4",
+    });
+    demo_quake_cmd.setCwd(b.path("zig-out/bin"));
+    demo_quake_cmd.step.dependOn(b.getInstallStep());
+    b.step("demo-quake", "Record 9s synchronized H.264 + AAC Quake skeletal sandbox video").dependOn(&demo_quake_cmd.step);
+
+    // kineti-import: glTF 2.0 (Assimp) -> ozz skeleton/animations + .kskin (native tool)
+    const import_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .link_libcpp = true,
+    });
+    for ([_][]const u8{
+        "vendor-config/assimp",
+        "vendor-config/zlib",
+        "vendor/assimp-src/include",
+        "vendor/ozz_animation-src/include",
+        "vendor/nlohmann_json-src/include",
+        "src/quake/asset",
+    }) |inc| import_mod.addIncludePath(b.path(inc));
+    import_mod.addCSourceFiles(.{
+        .root = b.path("tools/import"),
+        .files = collectFiles(b, "tools/import", &.{".cpp"}, false),
+        .flags = concatFlags(b, &.{ &.{ "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-parameter" }, ozzDefines(native_ctx) }),
+    });
+    import_mod.linkLibrary(assimp);
+    import_mod.linkLibrary(ozz_offline);
+    import_mod.linkLibrary(ozz_runtime);
+    const import_exe = b.addExecutable(.{ .name = "kineti-import", .root_module = import_mod });
+    const install_import = b.addInstallArtifact(import_exe, .{});
+    b.getInstallStep().dependOn(&install_import.step);
+    // =========================================================================
     // 2. WebAssembly Target (`zig build wasm` — 100% Zig compilation + em++ link)
     // =========================================================================
     const wasm_target = b.resolveTargetQuery(.{
@@ -629,6 +934,92 @@ pub fn build(b: *std.Build) void {
 
     const wasm_pong_step = b.step("wasm-pong", "Build the Pong WebAssembly bundle in web/pong/");
     wasm_pong_step.dependOn(&em_link.step);
+
+    // --- 2b. Quake WebAssembly bundle (`zig build wasm-quake`) ---
+    const wasm_jolt = buildJolt(wasm_ctx);
+    const wasm_ozz_runtime = buildOzzRuntime(wasm_ctx);
+    const quake_wasm_flags = concatFlags(b, &.{
+        &.{
+            "-std=c++17",
+            "-fno-exceptions",
+            "-include",
+            "vendor-config/jolt_wasm_prefix.h",
+            "-DSPDLOG_NO_EXCEPTIONS",
+            "-DFMT_EXCEPTIONS=0",
+            "-DJSON_NOEXCEPTION",
+            "-DIMGUI_IMPL_OPENGL_ES3",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-missing-field-initializers",
+            "-Wno-macro-redefined",
+            "-Wno-bitwise-op-parentheses",
+            "-Wno-shift-op-parentheses",
+        },
+        joltDefines(wasm_ctx),
+        ozzDefines(wasm_ctx),
+    });
+
+    const quake_main_obj_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = wasm_ctx.optimize,
+        .link_libc = false,
+        .link_libcpp = false,
+    });
+    wasm_ctx.configureModule(quake_main_obj_mod, true);
+    addQuakeIncludes(quake_main_obj_mod, b, true);
+    quake_main_obj_mod.addCSourceFile(.{
+        .file = b.path("src/quake/main.cpp"),
+        .flags = quake_wasm_flags,
+    });
+    const quake_main_obj = b.addObject(.{
+        .name = "kineti_quake_main_wasm",
+        .root_module = quake_main_obj_mod,
+    });
+
+    const quake_core_wasm = wasm_ctx.makeCppStaticLib("kineti_quake_core_wasm");
+    addQuakeIncludes(quake_core_wasm.root_module, b, true);
+    quake_core_wasm.root_module.addCSourceFiles(.{
+        .root = b.path("src/quake"),
+        .files = &.{
+            "physics/physics_world.cpp",
+            "physics/character_controller.cpp",
+            "rig/rig.cpp",
+            "render/debug_renderer.cpp",
+            "render/skin_renderer.cpp",
+            "audio/audio.cpp",
+            "game/game.cpp",
+        },
+        .flags = quake_wasm_flags,
+    });
+
+    const em_quake_link = b.addSystemCommand(&.{empp_exe});
+    em_quake_link.addArtifactArg(quake_main_obj);
+    em_quake_link.addArtifactArg(quake_core_wasm);
+    em_quake_link.addArtifactArg(wasm_jolt);
+    em_quake_link.addArtifactArg(wasm_ozz_runtime);
+    em_quake_link.addArtifactArg(wasm_libs.soloud);
+    em_quake_link.addArtifactArg(wasm_libs.imgui);
+    em_quake_link.addArgs(&.{
+        "-O2",
+        "-sUSE_SDL=2",
+        "-sMAX_WEBGL_VERSION=2",
+        "-sFULL_ES3=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sASSERTIONS=0",
+        "--preload-file",
+        "assets/quake/baked@/assets/quake/baked",
+        "--preload-file",
+        "assets/quake/levels@/assets/quake/levels",
+        "--shell-file",
+    });
+    em_quake_link.addFileArg(b.path("web/quake/shell.html"));
+    em_quake_link.addArgs(&.{ "-o", "web/quake/index.html" });
+
+    const wasm_quake_step = b.step("wasm-quake", "Build the Quake WebAssembly bundle in web/quake/");
+    wasm_quake_step.dependOn(&em_quake_link.step);
+
     const wasm_step = b.step("wasm", "Build all WebAssembly bundles in web/");
     wasm_step.dependOn(&em_link.step);
+    wasm_step.dependOn(&em_quake_link.step);
 }

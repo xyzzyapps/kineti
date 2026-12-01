@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kineti Engine — Interactive WebAssembly Examples</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171f2e'/%3E%3Cpolygon points='16,6 26,24 6,24' fill='%233b82f6'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c111b;
+      --card: #151d2b;
+      --border: #26344d;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --blue: #3b82f6;
+      --cyan: #06b6d4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #18233a 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 18px;
+      gap: 28px;
+    }
+    .hero { text-align: center; max-width: 780px; }
+    .hero h1 { font-size: 2.2rem; letter-spacing: 0.06em; margin-bottom: 10px; }
+    .hero p { color: var(--muted); font-size: 1.02rem; line-height: 1.55; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 20px;
+      width: 100%;
+      max-width: 820px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+    .card:hover { transform: translateY(-3px); border-color: var(--cyan); }
+    .tag {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      background: #1e293b;
+      color: var(--cyan);
+    }
+    .card.pong .tag { color: var(--blue); }
+    .card h2 { font-size: 1.28rem; margin-bottom: 6px; }
+    .card p { font-size: 0.92rem; color: var(--muted); line-height: 1.5; }
+    .cta {
+      display: inline-block;
+      margin-top: 6px;
+      font-weight: 600;
+      color: var(--cyan);
+    }
+    .card.pong .cta { color: var(--blue); }
+    footer { color: var(--muted); font-size: 0.85rem; text-align: center; }
+    footer a { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1>KINETI ENGINE</h1>
+    <p>Cross-platform C/C++17 game engine built 100% with Zig 0.16 &amp; Emscripten WebGL2. Pick an interactive WebAssembly demo below.</p>
+  </div>
+
+  <div class="grid">
+    <a class="card" href="./quake/">
+      <div>
+        <span class="tag">Jolt Physics &bull; ozz-animation &bull; glTF 2.0</span>
+        <h2>Quake Skeletal Sandbox</h2>
+        <p>Rig-driven first-person sandbox where gameplay operates strictly on bones &amp; oriented Jolt colliders. Live-swap weighted glTF skins (CesiumMan &harr; CyberTrooper &harr; Bones+Colliders), shoot hitscan/projectiles with headshots, ragdoll knockback, and ozz pose blending.</p>
+      </div>
+      <span class="cta">Launch Quake Sandbox &rarr;</span>
+    </a>
+
+    <a class="card pong" href="./pong/">
+      <div>
+        <span class="tag">Bullet Physics &bull; Box2D &bull; Flecs &bull; SoLoud</span>
+        <h2>3D Table Tennis</h2>
+        <p>Fast arcade physics ping-pong with LMB/RMB directional paddle swings, Magnus spin aerodynamics, multi-shot AI rallies, procedural SoLoud impacts, and additive GPU spark particles.</p>
+      </div>
+      <span class="cta">Launch 3D Table Tennis &rarr;</span>
+    </a>
+  </div>
+
+  <footer>
+    Source &amp; Native Builds: <a href="https://github.com/xyzzyapps/kineti">github.com/xyzzyapps/kineti</a> &bull; PolyForm Noncommercial 1.0.0
+  </footer>
+</body>
+</html>
