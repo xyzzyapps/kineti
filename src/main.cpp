@@ -91,6 +91,7 @@ static void main_loop_tick(void* arg) {
         } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE && app->state == STATE_PLAYING) {
             spdlog::info("ESC pressed: returning to STATE_MENU");
             if (app->video_ctx) {
+                audio_set_capture_mode(app->audio_ctx, false, false);
                 video_cleanup(app->video_ctx);
                 app->video_ctx = NULL;
             }
@@ -119,7 +120,9 @@ static void main_loop_tick(void* arg) {
             app->playing_frame_count = 0;
             if (app->record_video && !app->video_ctx) {
                 app->video_ctx = video_init("recording.mp4", 800, 600);
-                if (!app->video_ctx) {
+                if (app->video_ctx) {
+                    audio_set_capture_mode(app->audio_ctx, true, false);
+                } else {
                     spdlog::warn("video_init failed or returned NULL; continuing without MP4 capture");
                 }
             }
@@ -161,6 +164,7 @@ static void main_loop_tick(void* arg) {
                 game_reset_match(app->game_ctx, app->vs_ai);
             } else if (hud_menu) {
                 if (app->video_ctx) {
+                    audio_set_capture_mode(app->audio_ctx, false, false);
                     video_cleanup(app->video_ctx);
                     app->video_ctx = NULL;
                 }
@@ -169,6 +173,17 @@ static void main_loop_tick(void* arg) {
 
             if (app->video_ctx) {
                 video_add_frame(app->video_ctx);
+                if (app->demo_mode) {
+                    int16_t pcm[735 * 2];
+                    audio_mix_offline_frames(app->audio_ctx, pcm, 735);
+                    video_add_audio(app->video_ctx, pcm, 735);
+                } else {
+                    int16_t pcm[4096 * 2];
+                    size_t pulled = audio_pull_captured_frames(app->audio_ctx, pcm, 4096);
+                    if (pulled > 0) {
+                        video_add_audio(app->video_ctx, pcm, pulled);
+                    }
+                }
             }
 
             app->playing_frame_count++;
@@ -305,6 +320,9 @@ int main(int argc, char* argv[]) {
         app.game_ctx->demo_ai_vs_ai = true;
         app.state = STATE_PLAYING;
         app.video_ctx = video_init(demo_output, 800, 600);
+        if (app.video_ctx) {
+            audio_set_capture_mode(app.audio_ctx, false, true);
+        }
     }
 
 #ifdef __EMSCRIPTEN__
@@ -318,7 +336,10 @@ int main(int argc, char* argv[]) {
 #endif
 
     spdlog::info("Shutting down subsystems");
-    if (app.video_ctx) video_cleanup(app.video_ctx);
+    if (app.video_ctx) {
+        audio_set_capture_mode(app.audio_ctx, false, false);
+        video_cleanup(app.video_ctx);
+    }
     ui_cleanup();
     if (app.net_ctx) net_cleanup(app.net_ctx);
     if (app.db_ctx) db_cleanup(app.db_ctx);

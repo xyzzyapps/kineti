@@ -363,7 +363,6 @@ endif()
 
 if(EMSCRIPTEN)
     set(BOX2D_ENABLE_SIMD OFF CACHE BOOL "" FORCE)
-    set(FLECS_NO_HTTP ON)
     set_target_properties(${PROJECT_NAME} PROPERTIES
         OUTPUT_NAME "index"
         SUFFIX ".html"

@@ -13,11 +13,11 @@ Kineti provides modular, C-ABI friendly engine subsystems under [include/](inclu
 - **Windowing & Rendering (`shader`, `particles`, `gl_compat`):** Cross-platform SDL2 + dual OpenGL 3.3 Core (`#version 330 core`) / WebGL2 (`#version 300 es`) shader wrapper, perspective lighting, camera shake, and additive GPU `GL_POINTS` spark particles.
 - **3D & 2D Physics (`physics_wrapper`, Box2D):** Rigid-body 3D simulation via Bullet Physics (`3.25`) paired with a Box2D (`v3.0.0`) 2D world step ready for hybrid 2D/3D tooling and gameplay.
 - **Entity Component System (`flecs`):** Static Flecs (`v4.0.0`) C API runtime synchronizing physics bodies, positions, renderables, and gameplay tags.
-- **Procedural & Sample Audio (`audio`):** Cross-platform SoLoud mixer with 44.1 kHz 16-bit procedural PCM synthesis (`loadRawWave16`).
+- **Procedural & Sample Audio (`audio`):** Cross-platform SoLoud `NULLDRIVER` mixer driven by a custom SDL2 stereo audio callback (`44.1 kHz`) with 16-bit procedural PCM synthesis (`loadRawWave16`) and deterministic offline/live PCM capture.
 - **UI & HUD (`ui`):** Immediate-mode overlays and HUD windows built on Dear ImGui (`cimgui` SDL2 + OpenGL3 backends).
 - **Persistence (`db`):** Parameterized SQLite3 (`3.45.0`) storage (`scores.db`).
 - **Networking (`net`):** Zero-dependency non-blocking UDP socket layer (`winsock2` on Windows, POSIX sockets on Unix, stubbed cleanly on WebAssembly).
-- **Video Recording (`video`):** Native framebuffer capture via `glReadPixels` + `sws_scale` into H.264 MP4 (`libx264`), plus headless/automated `--demo-record` capture mode.
+- **Video + Audio Recording (`video`):** Native framebuffer capture (`glReadPixels` + `sws_scale` into H.264) muxed with synchronized `44.1 kHz` stereo AAC game audio via FFmpeg (supports both interactive `Record MP4` and deterministic `--demo-record` mode).
 - **Zero-MSVC Toolchain:** Native builds compile cleanly with **Zig 0.16** (`build.zig`), and browser builds compile with **Emscripten (`emcc`)** (`CMakeLists.txt` + [scripts/build-wasm.ps1](scripts/build-wasm.ps1)).
 
 ---
@@ -60,12 +60,12 @@ zig build run
 zig build demo
 ```
 
-To transcode a captured clip into an X/Twitter-compatible `1280x720` `60 fps` MP4 (`H.264 High + AAC`):
+To transcode a captured clip into an X/Twitter-compatible `1280x720` `60 fps` MP4 (`H.264 High + AAC` preserving recorded game audio):
 ```powershell
-ffmpeg -y -i zig-out/bin/raw_demo.mp4 -f lavfi -i anullsrc=r=44100:cl=stereo `
+ffmpeg -y -i zig-out/bin/raw_demo.mp4 `
   -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=#141A24" `
   -c:v libx264 -profile:v high -level 4.0 -pix_fmt yuv420p -r 60 -crf 20 `
-  -c:a aac -b:a 128k -shortest -movflags +faststart media/kineti_twitter.mp4
+  -c:a aac -b:a 128k -movflags +faststart media/kineti_twitter.mp4
 ```
 
 ---

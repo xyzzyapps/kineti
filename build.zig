@@ -236,12 +236,11 @@ pub fn build(b: *std.Build) void {
         });
     }
 
-    // --- 7. SoLoud (SDL2 static backend) ---
+    // --- 7. SoLoud (NULLDRIVER + Kineti SDL2 audio mixer/capture) ---
     const soloud = makeCppStaticLib(b, "soloud", target, optimize);
     soloud.root_module.addIncludePath(b.path("vendor/soloud-src/include"));
-    soloud.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
-    const soloud_cpp_flags: []const []const u8 = &.{ "-std=c++17", "-DWITH_SDL2_STATIC", "-Wno-everything" };
-    const soloud_c_flags: []const []const u8 = &.{ "-std=gnu11", "-DWITH_SDL2_STATIC", "-Wno-everything" };
+    const soloud_cpp_flags: []const []const u8 = &.{ "-std=c++17", "-DWITH_NULL", "-Wno-everything" };
+    const soloud_c_flags: []const []const u8 = &.{ "-std=gnu11", "-DWITH_NULL", "-Wno-everything" };
     soloud.root_module.addCSourceFiles(.{
         .root = b.path("vendor/soloud-src/src/core"),
         .files = collectFiles(b, "vendor/soloud-src/src/core", &.{".cpp"}, false),
@@ -258,7 +257,7 @@ pub fn build(b: *std.Build) void {
         .flags = soloud_c_flags,
     });
     soloud.root_module.addCSourceFile(.{
-        .file = b.path("vendor/soloud-src/src/backend/sdl2_static/soloud_sdl2_static.cpp"),
+        .file = b.path("vendor/soloud-src/src/backend/null/soloud_null.cpp"),
         .flags = soloud_cpp_flags,
     });
 

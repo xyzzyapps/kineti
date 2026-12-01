@@ -15,7 +15,7 @@ file(GLOB_RECURSE SOLOUD_SOURCES
     "${SOLOUD_DIR}/src/c_api/*.cpp"
 )
 
-set(SOLOUD_BACKEND_SOURCES "${SOLOUD_DIR}/src/backend/sdl2_static/soloud_sdl2_static.cpp")
+set(SOLOUD_BACKEND_SOURCES "${SOLOUD_DIR}/src/backend/null/soloud_null.cpp")
 
 add_library(soloud STATIC
     ${SOLOUD_SOURCES}
@@ -26,10 +26,4 @@ target_include_directories(soloud PUBLIC
     ${SOLOUD_DIR}/include
 )
 
-target_compile_definitions(soloud PRIVATE WITH_SDL2_STATIC)
-
-if(EMSCRIPTEN)
-    target_compile_options(soloud PRIVATE -sUSE_SDL=2)
-else()
-    target_link_libraries(soloud PRIVATE SDL2::SDL2-static)
-endif()
+target_compile_definitions(soloud PRIVATE WITH_NULL)

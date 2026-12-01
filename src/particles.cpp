@@ -4,8 +4,7 @@
 #include <math.h>
 
 #ifdef __EMSCRIPTEN__
-static const char* vShader = R"(
-#version 300 es
+static const char* vShader = R"(#version 300 es
 precision mediump float;
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aColor;
@@ -19,8 +18,7 @@ void main() {
 }
 )";
 
-static const char* fShader = R"(
-#version 300 es
+static const char* fShader = R"(#version 300 es
 precision mediump float;
 in vec4 Color;
 out vec4 FragColor;
@@ -29,8 +27,7 @@ void main() {
 }
 )";
 #else
-static const char* vShader = R"(
-#version 330 core
+static const char* vShader = R"(#version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aColor;
 layout (location = 2) in float aAlpha;
@@ -43,8 +40,7 @@ void main() {
 }
 )";
 
-static const char* fShader = R"(
-#version 330 core
+static const char* fShader = R"(#version 330 core
 in vec4 Color;
 out vec4 FragColor;
 void main() {

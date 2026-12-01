@@ -15,8 +15,7 @@
 #include <vector>
 
 #ifdef __EMSCRIPTEN__
-static const char* litVShader = R"(
-#version 300 es
+static const char* litVShader = R"(#version 300 es
 precision mediump float;
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal;
@@ -31,8 +30,7 @@ void main() {
 }
 )";
 
-static const char* litFShader = R"(
-#version 300 es
+static const char* litFShader = R"(#version 300 es
 precision mediump float;
 in vec3 Normal;
 in vec3 FragPos;
@@ -53,8 +51,7 @@ void main() {
 }
 )";
 #else
-static const char* litVShader = R"(
-#version 330 core
+static const char* litVShader = R"(#version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal;
 uniform mat4 uMVP;
@@ -68,8 +65,7 @@ void main() {
 }
 )";
 
-static const char* litFShader = R"(
-#version 330 core
+static const char* litFShader = R"(#version 330 core
 in vec3 Normal;
 in vec3 FragPos;
 out vec4 FragColor;

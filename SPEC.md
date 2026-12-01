@@ -16,11 +16,11 @@ This document describes the architecture, build systems, engine subsystems, incl
   - `shader.h` / `shader.cpp` / `gl_compat.h` — Unified GLSL `330 core` and `300 es` shader compilation and uniform setters
   - `particles.h` / `particles.cpp` — Additive GPU `GL_POINTS` particle emitter & renderer
   - `physics_wrapper.h` / `physics_wrapper.cpp` — Opaque C-ABI wrapper over Bullet Physics 3.25 (`btDiscreteDynamicsWorld`)
-  - `audio.h` / `audio.cpp` — SoLoud audio mixer and procedural 44.1 kHz 16-bit PCM synthesizer (`loadRawWave16`)
+  - `audio.h` / `audio.cpp` — SoLoud `NULLDRIVER` mixer driven by a custom SDL2 stereo `44.1 kHz` callback, 16-bit PCM procedural synthesizer, live ring-capture (`audio_pull_captured_frames`), and deterministic offline mixing (`audio_mix_offline_frames`)
   - `ui.h` / `ui.cpp` — Dear ImGui (`cimgui`) menu, live HUD, callouts, and modal overlays
   - `db.h` / `db.cpp` — Parameterized SQLite3 persistence layer
   - `net.h` / `net.cpp` — Zero-dependency non-blocking UDP socket transport (`winsock2` / POSIX / Emscripten stubs)
-  - `video.h` / `video.cpp` — Framebuffer capture (`glReadPixels` -> `sws_scale` -> `libx264` MP4 encoding, native only)
+  - `video.h` / `video.cpp` — Native synchronized A/V MP4 encoder (`glReadPixels` -> `sws_scale` -> `libx264` + interleaved S16 -> planar FLTP -> `aac`, native only)
 - **Included Example Game Module:**
   - `game.h` / `game.cpp` — **3D Table Tennis Example** demonstrating Flecs ECS integration (`ecs_init`, `ecs_query_init`, `ecs_field`), Bullet rigid-body collisions + Magnus spin, LMB/RMB directional drag-speed swings, multi-directional AI, official rule enforcement, particle VFX, and procedural sound triggers.
 
@@ -63,7 +63,7 @@ kineti/
   - `sqlite3` (`3.45.0` amalgamation `sqlite3.c`).
   - `box2d` (`v3.0.0` C17 + bundled SIMDe headers `vendor/box2d-src/extern/simde`).
   - `bullet` (`3.25` `LinearMath`, `BulletCollision`, `BulletDynamics`).
-  - `soloud` (`WITH_SDL2_STATIC`, core + `audiosource/wav` + `backend/sdl2_static`).
+  - `soloud` (`WITH_NULL`, core + `audiosource/wav` + `backend/null`, driven via SDL2 `AUDIO_S16SYS` callback in `src/audio.cpp`).
   - `imgui` (Dear ImGui core + `imgui_impl_sdl2` + `imgui_impl_opengl3`).
 - **Executable (`kineti`):** Compiled with `-std=c++17` (compatibility with `spdlog` 1.15 bundled `fmt` under Clang 21), links FFmpeg GNU import libs (`libavcodec.dll.a`, `libavformat.dll.a`, `libavutil.dll.a`, `libswscale.dll.a`), copies FFmpeg runtime DLLs + `assets/` into `zig-out/bin/`, and exposes `zig build run`, `zig build demo`, and `zig build wasm`.
 
