@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="media/kineti_logo.svg" alt="Kineti Engine" width="560" />
+</p>
+
 # Kineti
 
 **Kineti** is a cross-platform C/C++17 2D/3D game engine built **100% with Zig 0.16 (`zig build`)** for both native desktop and WebAssembly / WebGL2 (`em++` link) — zero CMake and zero MSVC required.

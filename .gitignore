@@ -22,6 +22,9 @@ _deps/
 # Logs, databases, and scratch video captures
 *.log
 scores.db
+imgui.ini
+__pycache__/
+*.pyc
 *.mp4
 !media/kineti_twitter.mp4
 

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Kineti Engine Icon">
+  <defs>
+    <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1422" />
+      <stop offset="100%" stop-color="#070a11" />
+    </linearGradient>
+    <linearGradient id="iconArc" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="55%" stop-color="#06b6d4" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+  </defs>
+
+  <rect x="3" y="3" width="122" height="122" rx="26" fill="url(#iconBg)" stroke="#233048" stroke-width="2" />
+  <!-- Implicit-C kinetic caliper arc wrapping right edge cleanly -->
+  <path d="M 94 34 A 41 41 0 1 0 94 94"
+        fill="none" stroke="url(#iconArc)" stroke-width="9.5" stroke-linecap="round" />
+  <path d="M 101 26 A 52 52 0 1 0 101 102"
+        fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="3.5 4.5" stroke-linecap="round" opacity="0.45" />
+  <!-- Geometric K pivot shaft inside the C cradle -->
+  <path d="M 48 41 H 58 V 87 H 48 Z M 58 62 L 77 41 H 90 L 67 65 Z M 61 63 L 69 56 L 91 87 H 78 Z" fill="#f1f5fb" />
+  <!-- Amber impulse node on upper C terminal -->
+  <circle cx="94" cy="34" r="5.2" fill="#f59e0b" />
+</svg>
