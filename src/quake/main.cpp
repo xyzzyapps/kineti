@@ -196,35 +196,59 @@ int runSelfTests() {
         if (!check(ok7, "test_skin_swap_preserves_physics", "bone simulation diverged")) return 1;
     }
 
-    // 8. Test enemies remain grounded (never float above Y=0 floor after walking)
+    // 8. Test enemies remain grounded (never float above Y=0 floor after walking + hopping)
     {
         Game g;
         g.init("assets/quake/baked/humanoid_rig.json", "assets/quake/levels/test.json", nullptr);
         PlayerInput idle{};
+        std::vector<bool> sawGrounded(g.enemies().size(), false);
+        std::vector<float> lowestBoneY(g.enemies().size(), 1e9f);
+        std::vector<float> highestMoverY(g.enemies().size(), -1e9f);
         for (int t = 0; t < 120; ++t) {
             g.fixedUpdate(kFixedDt, idle);
+            if (t < 30) continue;
+            for (size_t i = 0; i < g.enemies().size(); ++i) {
+                const auto& e = g.enemies()[i];
+                if (e->mover->isGrounded()) {
+                    sawGrounded[i] = true;
+                    for (const auto& m : e->rig->worldBoneMatrices()) {
+                        lowestBoneY[i] = std::min(lowestBoneY[i], m.GetTranslation().GetY());
+                    }
+                }
+                highestMoverY[i] = std::max(highestMoverY[i], e->mover->position().GetY());
+            }
         }
         bool groundedOk = !g.enemies().empty();
         for (size_t i = 0; i < g.enemies().size(); ++i) {
-            const auto& e = g.enemies()[i];
-            float minBoneY = 1e9f;
-            for (const auto& m : e->rig->worldBoneMatrices()) {
-                minBoneY = std::min(minBoneY, m.GetTranslation().GetY());
-            }
-            float minColBottomY = 1e9f;
-            const auto& cols = g.rigAssets().colliders();
-            for (size_t ci = 0; ci < cols.size(); ++ci) {
-                JPH::Vec3 cp; JPH::Quat cr;
-                e->rig->getColliderWorldTransform(ci, cp, cr);
-                minColBottomY = std::min(minColBottomY, cp.GetY() - cols[ci].halfExtents.GetY());
-            }
-            spdlog::info("[ground] enemy {} moverGrounded={} moverY={:.3f} minBoneY={:.3f} minColBottomY={:.3f}",
-                         i, (int)e->mover->isGrounded(), e->mover->position().GetY(), minBoneY, minColBottomY);
-            if (!e->mover->isGrounded() || minBoneY < -0.10f || minBoneY > 0.15f) {
+            spdlog::info("[ground] enemy {} sawGrounded={} lowestBoneY={:.3f} maxMoverY={:.3f}",
+                         i, (int)sawGrounded[i], lowestBoneY[i], highestMoverY[i]);
+            if (!sawGrounded[i] || lowestBoneY[i] < -0.10f || lowestBoneY[i] > 0.15f || highestMoverY[i] > 2.6f) {
                 groundedOk = false;
             }
         }
         if (!check(groundedOk, "test_enemy_grounded", "enemy floated or sank relative to floor Y=0")) return 1;
+    }
+
+    // 9. Test active Quake Arena AI movement (patrol/chase/circle-strafing >= 6m in 3.0s)
+    {
+        Game g;
+        g.init("assets/quake/baked/humanoid_rig.json", "assets/quake/levels/test.json", nullptr);
+        PlayerInput active{};
+        active.strafe = 0.6f;
+        for (int t = 0; t < 180; ++t) {
+            g.fixedUpdate(kFixedDt, active);
+        }
+        bool movedOk = !g.enemies().empty();
+        for (size_t i = 0; i < g.enemies().size(); ++i) {
+            const auto& e = g.enemies()[i];
+            float y = e->mover->position().GetY();
+            spdlog::info("[ai-move] enemy {} state={} totalMoved={:.2f}m y={:.3f}",
+                         i, (int)e->aiState, e->totalMoved, y);
+            if (e->totalMoved < 6.0f || y < 0.80f || y > 2.6f) {
+                movedOk = false;
+            }
+        }
+        if (!check(movedOk, "test_ai_active_movement", "enemy AI moved less than 6m over 3 seconds")) return 1;
     }
 
     spdlog::info("=== ALL {} QUAKE SELF-TESTS PASSED ===", passed);
@@ -453,6 +477,31 @@ void drawHUD() {
                        "WASD Move | Space Jump | LMB Fire | M Swap Skin | Esc Unlock Mouse");
     ImGui::End();
 
+#ifndef __EMSCRIPTEN__
+    if (gApp.demoRecordMode) {
+        const char* label = "LIVE SKIN SWAP: BONES + COLLIDERS ONLY";
+        ImVec4 col(0.25f, 0.92f, 1.0f, 1.0f);
+        if (gApp.showSkin && gApp.activeSkin == 1) {
+            label = (gApp.showBones || gApp.showColliders)
+                        ? "LIVE SKIN SWAP: CESIUMMAN (.kskin) + BONES/COLLIDERS"
+                        : "LIVE SKIN SWAP: CESIUMMAN (.kskin)";
+            col = ImVec4(1.0f, 0.86f, 0.25f, 1.0f);
+        } else if (gApp.showSkin && gApp.activeSkin == 2) {
+            label = (gApp.showBones || gApp.showColliders)
+                        ? "LIVE SKIN SWAP: CYBERTROOPER (.kskin) + BONES/COLLIDERS"
+                        : "LIVE SKIN SWAP: CYBERTROOPER (.kskin)";
+            col = ImVec4(0.35f, 1.0f, 0.55f, 1.0f);
+        }
+        ImGui::SetNextWindowPos(ImVec2(gApp.width * 0.5f, 16.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+        ImGui::SetNextWindowBgAlpha(0.84f);
+        ImGui::Begin("##DemoSkinBanner", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+        ImGui::TextColored(col, "%s", label);
+        ImGui::End();
+    }
+#endif
+
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
@@ -536,43 +585,91 @@ void mainFrame() {
 
 #ifndef __EMSCRIPTEN__
     if (gApp.demoRecordMode) {
-        static float sLastDemoTime = 0.0f;
-        static bool sRagdollRecovered = false;
-        static bool sInitialShot = false;
-        if (gApp.demoElapsed == 0.0f) { sLastDemoTime = 0.0f; sRagdollRecovered = false; sInitialShot = false; }
+        static float sStrafeDir = 1.0f;
+        static float sStrafeTimer = 0.0f;
+        static float sJumpTimer = 0.0f;
+        static bool sBlendTriggered = false;
+        if (gApp.demoElapsed == 0.0f) {
+            sStrafeDir = 1.0f;
+            sStrafeTimer = 0.0f;
+            sJumpTimer = 0.0f;
+            sBlendTriggered = false;
+        }
         gApp.demoElapsed += kFixedDt;
+        const float t = gApp.demoElapsed;
 
-        // 0.0-2.5s: Bones + Oriented Colliders only (walking grounded enemies)
-        // 2.5-5.5s: Live swap -> CesiumMan, fire hitscan shots knocking enemy 0 to ragdoll
-        // 5.5-7.5s: Live swap -> CyberTrooper, blend ragdoll -> animated via ozz BlendingJob
-        // 7.5-9.0s: Switch to Projectile launcher and fire
-        PlayerInput in{};
-        if (gApp.demoElapsed < 2.5f) {
-            gApp.activeSkin = 0; gApp.showSkin = false;
-            in.forward = (gApp.demoElapsed < 1.2f) ? 0.5f : 0.0f;
-        } else if (gApp.demoElapsed < 5.5f) {
+        // Skin-swap timeline (clearly showcases Bones+Colliders <-> CesiumMan <-> CyberTrooper on moving bots):
+        //   0.0 - 2.8s : None (Bones + Oriented Colliders only)
+        //   2.8 - 5.6s : CesiumMan (.kskin)  [overlay on 2.8-3.8s, pure skin 3.8-5.6s]
+        //   5.6 - 8.8s : CyberTrooper (.kskin) + quick A/B swap to CesiumMan (7.1-7.9s) and back + ragdoll recovery
+        //   8.8 - 12.0s: Projectile Launcher + CyberTrooper (.kskin) [pure 8.8-10.4s, overlay 10.4-12.0s]
+        if (t < 2.8f) {
+            gApp.activeSkin = 0; gApp.showSkin = false; gApp.showBones = true; gApp.showColliders = true;
+        } else if (t < 5.6f) {
             gApp.activeSkin = 1; gApp.showSkin = true;
-            in.selectWeapon = 1;
-            if (!sInitialShot && gApp.demoElapsed >= 3.0f) {
-                in.fire = true;
+            gApp.showBones = (t < 3.8f); gApp.showColliders = (t < 3.8f);
+        } else if (t < 8.8f) {
+            if (t >= 7.1f && t < 7.9f) {
+                gApp.activeSkin = 1; gApp.showBones = false; gApp.showColliders = false;
+            } else {
+                gApp.activeSkin = 2; gApp.showBones = (t < 6.4f); gApp.showColliders = (t < 6.4f);
             }
-            if (gApp.demoElapsed >= 4.2f) {
-                sInitialShot = true;
-            }
-        } else if (gApp.demoElapsed < 7.5f) {
-            gApp.activeSkin = 2; gApp.showSkin = true;
-            if (!sRagdollRecovered && gApp.demoElapsed >= 5.7f) {
-                sRagdollRecovered = true;
-                gApp.game.forceEnemyBlendToAnimated(0, 0.7f);
+            gApp.showSkin = true;
+            if (!sBlendTriggered && t >= 6.0f) {
+                sBlendTriggered = true;
+                for (size_t ei = 0; ei < gApp.game.enemies().size(); ++ei) {
+                    if (gApp.game.enemies()[ei]->rig->mode() == RigInstance::Mode::Ragdoll) {
+                        gApp.game.forceEnemyBlendToAnimated(ei, 0.7f);
+                    }
+                }
             }
         } else {
             gApp.activeSkin = 2; gApp.showSkin = true;
-            in.selectWeapon = 2;
-            if (gApp.demoElapsed - sLastDemoTime >= 0.4f) {
-                sLastDemoTime = gApp.demoElapsed;
-                in.fire = true;
-            }
+            gApp.showBones = (t >= 10.4f); gApp.showColliders = (t >= 10.4f);
         }
+
+        // Find nearest living enemy (or respawn if all dead so action never stops!)
+        JPH::Vec3 pPos = gApp.game.playerPosition();
+        int targetIdx = -1;
+        float bestDistSq = 1e9f;
+        const auto& enemies = gApp.game.enemies();
+        for (size_t i = 0; i < enemies.size(); ++i) {
+            if (enemies[i]->aiState == EnemyAIState::Dead) continue;
+            float dSq = (enemies[i]->mover->position() - pPos).LengthSq();
+            if (dSq < bestDistSq) { bestDistSq = dSq; targetIdx = (int)i; }
+        }
+        if (targetIdx < 0) {
+            gApp.game.respawnEnemies();
+            targetIdx = 0;
+        }
+
+        JPH::Vec3 aimTarget = enemies[targetIdx]->mover->position() + JPH::Vec3(0.0f, 0.25f, 0.0f);
+        gApp.game.steerAimTowards(aimTarget, 5.2f, kFixedDt);
+
+        sStrafeTimer += kFixedDt;
+        sJumpTimer += kFixedDt;
+        if (sStrafeTimer >= 1.6f) { sStrafeTimer = 0.0f; sStrafeDir = -sStrafeDir; }
+        RaycastHit wallSide = gApp.game.physics()->castRay(
+            pPos, gApp.game.cameraRight() * sStrafeDir, 2.5f);
+        if (wallSide.hit) { sStrafeDir = -sStrafeDir; sStrafeTimer = 0.0f; }
+
+        PlayerInput in{};
+        float dist = std::sqrt(bestDistSq);
+        in.strafe = sStrafeDir;
+        if (dist > 8.2f) in.forward = 0.9f;
+        else if (dist < 4.5f) in.forward = -0.8f;
+        else in.forward = 0.2f * std::sin(t * 2.0f);
+        if (sJumpTimer >= 2.2f) { sJumpTimer = 0.0f; in.jump = true; }
+
+        in.selectWeapon = (t >= 8.8f) ? 2 : 1;
+        // Fire controlled bursts aligned with each phase
+        if (in.selectWeapon == 1) {
+            float cycle = std::fmod(t, 1.3f);
+            in.fire = (cycle > 0.35f && cycle < 0.75f);
+        } else {
+            in.fire = (std::fmod(t, 0.45f) < 0.08f);
+        }
+
         gApp.game.fixedUpdate(kFixedDt, in);
         if (gApp.demoElapsed >= gApp.demoDuration) gApp.running = false;
     } else

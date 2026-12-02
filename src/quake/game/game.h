@@ -58,12 +58,19 @@ struct EnemyActor {
     float hp = 100.0f;
     float maxHp = 100.0f;
     float yaw = 0.0f;
-    float attackRange = 14.0f;
-    float alertRange = 22.0f;
+    float attackRange = 16.0f;
+    float alertRange = 30.0f;
     float attackCooldown = 1.15f;
     float attackTimer = 0.0f;
     float alertTimer = 0.0f;
+    float strafeDir = 1.0f;
+    float strafeTimer = 0.0f;
+    float jumpTimer = 0.0f;
+    int waypointIdx = 0;
+    bool useProjectile = false;
     bool hasLOS = false;
+    float totalMoved = 0.0f;
+    JPH::Vec3 prevPos = JPH::Vec3::sZero();
 };
 
 struct PlayerInput {
@@ -97,6 +104,8 @@ public:
     void shutdown();
 
     void applyLookDelta(float dx, float dy);
+    void setLookAngles(float yaw, float pitch);
+    void steerAimTowards(const JPH::Vec3& targetPos, float maxRadPerSec, float dt);
     void fixedUpdate(float dt, const PlayerInput& input);
 
     // Explicit gameplay actions (also callable directly by tests)
@@ -146,6 +155,7 @@ private:
     struct SpawnTemplate {
         JPH::Vec3 pos = JPH::Vec3::sZero();
         float health = 100.0f;
+        bool useProjectile = false;
     };
 
     bool loadLevel(const std::string& levelPath);

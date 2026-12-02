@@ -112,7 +112,7 @@ bool Game::loadLevel(const std::string& levelPath) {
         } else if (type == "player_spawn") {
             mPlayerSpawn = pos;
         } else if (type == "enemy") {
-            mEnemySpawns.push_back({pos, ent.value("health", 100.0f)});
+            mEnemySpawns.push_back({pos, ent.value("health", 100.0f), ent.value("weapon", "hitscan") == "projectile"});
         }
     }
     return !mLevelBoxes.empty();
@@ -124,8 +124,16 @@ void Game::spawnAllEnemies() {
         const auto& sp = mEnemySpawns[i];
         auto actor = std::make_unique<EnemyActor>();
         actor->hp = actor->maxHp = sp.health;
+        actor->useProjectile = sp.useProjectile;
+        actor->strafeDir = (i % 2 == 0) ? 1.0f : -1.0f;
+        actor->strafeTimer = 0.35f * (float)i;
+        actor->jumpTimer = 0.6f * (float)i;
+        actor->waypointIdx = (int)(i * 2) % 6;
+        actor->attackCooldown = sp.useProjectile ? 1.35f : 1.15f;
         actor->mover = std::make_unique<CharacterController>(&mPhysics);
-        actor->mover->init(sp.pos + JPH::Vec3(0.0f, kEnemyFootOffset, 0.0f), 0.35f, 0.55f);
+        JPH::Vec3 startCenter = sp.pos + JPH::Vec3(0.0f, kEnemyFootOffset, 0.0f);
+        actor->mover->init(startCenter, 0.35f, 0.55f);
+        actor->prevPos = startCenter;
 
         // Compute facing yaw toward player spawn
         JPH::Vec3 toP = mPlayerSpawn - sp.pos;
@@ -146,6 +154,25 @@ void Game::respawnEnemies() {
 void Game::applyLookDelta(float dx, float dy) {
     mYaw -= dx * kSensitivity;
     mPitch = std::clamp(mPitch - dy * kSensitivity, -kMaxPitch, kMaxPitch);
+}
+
+void Game::setLookAngles(float yaw, float pitch) {
+    mYaw = yaw;
+    mPitch = std::clamp(pitch, -kMaxPitch, kMaxPitch);
+}
+
+void Game::steerAimTowards(const JPH::Vec3& targetPos, float maxRadPerSec, float dt) {
+    JPH::Vec3 d = targetPos - playerEyePosition();
+    float xz = std::sqrt(d.GetX() * d.GetX() + d.GetZ() * d.GetZ());
+    if (xz < 1e-4f && std::fabs(d.GetY()) < 1e-4f) return;
+    float targetYaw = std::atan2(d.GetX(), d.GetZ());
+    float targetPitch = std::clamp(std::atan2(d.GetY(), std::max(0.05f, xz)), -kMaxPitch, kMaxPitch);
+    float dyaw = targetYaw - mYaw;
+    while (dyaw > kPi) dyaw -= 2.0f * kPi;
+    while (dyaw < -kPi) dyaw += 2.0f * kPi;
+    float maxStep = maxRadPerSec * dt;
+    mYaw += std::clamp(dyaw, -maxStep, maxStep);
+    mPitch += std::clamp(targetPitch - mPitch, -maxStep, maxStep);
 }
 
 JPH::Vec3 Game::cameraForward() const {
@@ -225,6 +252,9 @@ HitReport Game::applyDamageToEnemy(int enemyIdx, JPH::BodyID hitBody, const JPH:
     }
 
     e->hp = std::max(0.0f, e->hp - rep.damageDealt);
+    // Juke strafe direction when hit so bots react dynamically!
+    e->strafeDir = -e->strafeDir;
+    e->strafeTimer = 0.0f;
     if (e->aiState == EnemyAIState::Idle) {
         e->aiState = EnemyAIState::Alert;
         e->alertTimer = 0.0f;
@@ -365,6 +395,14 @@ void Game::updateProjectiles(float dt) {
 void Game::updateEnemyAI(float dt) {
     const JPH::Vec3 pEye = playerEyePosition();
     const JPH::Vec3 pPos = mPlayerCtrl->position();
+    static const JPH::Vec3 kPatrolWaypoints[6] = {
+        JPH::Vec3(-12.0f, 0.0f,  12.0f),
+        JPH::Vec3( 12.0f, 0.0f,  12.0f),
+        JPH::Vec3(  0.0f, 0.0f,  10.0f),
+        JPH::Vec3( 12.0f, 0.0f, -12.0f),
+        JPH::Vec3(-12.0f, 0.0f, -12.0f),
+        JPH::Vec3(  0.0f, 0.0f,  -4.0f),
+    };
 
     for (size_t i = 0; i < mEnemies.size(); ++i) {
         auto& e = mEnemies[i];
@@ -377,84 +415,168 @@ void Game::updateEnemyAI(float dt) {
         JPH::Vec3 toPlayer = pPos - ePos;
         toPlayer.SetY(0.0f);
         float dist = toPlayer.Length();
-        JPH::Vec3 dir = toPlayer.NormalizedOr(JPH::Vec3::sAxisZ());
+        JPH::Vec3 dirToPlayer = toPlayer.NormalizedOr(JPH::Vec3::sAxisZ());
         e->hasLOS = (dist <= e->alertRange) && hasClearLineOfSight((int)i, pEye);
 
-        float moveSpeed = 0.0f;
+        e->strafeTimer += dt;
+        e->jumpTimer += dt;
+        const float strafeFlipPeriod = 1.0f + 0.25f * (float)(i % 3);
+        if (e->strafeTimer >= strafeFlipPeriod) {
+            e->strafeTimer = 0.0f;
+            e->strafeDir = -e->strafeDir;
+        }
+
+        float moveSpeed = 5.2f;
+        JPH::Vec3 steerForward = dirToPlayer;
         MoveInput aiMove{};
+
         switch (e->aiState) {
-        case EnemyAIState::Idle:
+        case EnemyAIState::Idle: {
             if (e->hasLOS) {
                 e->aiState = EnemyAIState::Alert;
                 e->alertTimer = 0.0f;
+            } else {
+                // Active arena patrol even when player is occluded
+                JPH::Vec3 wp = kPatrolWaypoints[e->waypointIdx % 6];
+                JPH::Vec3 toWp = wp - ePos;
+                toWp.SetY(0.0f);
+                if (toWp.Length() < 2.6f) {
+                    e->waypointIdx = (e->waypointIdx + 1) % 6;
+                    wp = kPatrolWaypoints[e->waypointIdx];
+                    toWp = wp - ePos;
+                    toWp.SetY(0.0f);
+                }
+                steerForward = toWp.NormalizedOr(JPH::Vec3::sAxisZ());
+                aiMove.forward = 1.0f;
+                aiMove.strafe = 0.25f * e->strafeDir;
+                moveSpeed = 5.0f;
             }
             break;
+        }
         case EnemyAIState::Alert:
             e->alertTimer += dt;
+            aiMove.strafe = e->strafeDir;
+            aiMove.forward = 0.6f;
+            moveSpeed = 5.4f;
             if (e->hasLOS) {
                 e->aiState = (dist <= e->attackRange) ? EnemyAIState::Attack : EnemyAIState::Chase;
-                e->yaw = std::atan2(dir.GetX(), dir.GetZ());
             } else if (e->alertTimer > 2.0f) {
                 e->aiState = EnemyAIState::Idle;
             }
             break;
+
         case EnemyAIState::Chase:
-            e->yaw = std::atan2(dir.GetX(), dir.GetZ());
-            if (dist > 2.8f) {
-                aiMove.forward = 1.0f;
-                moveSpeed = 3.2f;
+            aiMove.forward = 1.0f;
+            aiMove.strafe = 0.35f * e->strafeDir;
+            moveSpeed = 6.4f;
+            if (e->jumpTimer >= 1.9f + 0.2f * (float)i) {
+                e->jumpTimer = 0.0f;
+                aiMove.jump = true;
             }
             if (e->hasLOS && dist <= e->attackRange) {
                 e->aiState = EnemyAIState::Attack;
-                e->attackTimer = 0.4f;
-            } else if (!e->hasLOS && dist > e->alertRange * 1.3f) {
+                e->attackTimer = 0.35f;
+            } else if (!e->hasLOS && dist > e->alertRange * 1.25f) {
                 e->aiState = EnemyAIState::Idle;
             }
             break;
+
         case EnemyAIState::Attack:
-            e->yaw = std::atan2(dir.GetX(), dir.GetZ());
-            if (dist > 4.2f) {
-                aiMove.forward = 1.0f;
-                moveSpeed = 2.1f;
+            // Aggressive Quake circle-strafing: NEVER stand still!
+            aiMove.strafe = e->strafeDir;
+            if (dist > 8.5f) aiMove.forward = 0.85f;
+            else if (dist < 4.2f) aiMove.forward = -0.75f;
+            else aiMove.forward = 0.25f * std::sin(mCurrentTime * 2.1f + (float)i * 1.7f);
+            moveSpeed = 5.6f;
+
+            if (e->jumpTimer >= 1.5f + 0.3f * (float)(i % 3)) {
+                e->jumpTimer = 0.0f;
+                aiMove.jump = true;
             }
+
             e->attackTimer += dt;
             if (e->hasLOS && e->attackTimer >= e->attackCooldown) {
                 e->attackTimer = 0.0f;
-                // Enemy fires visible orange tracer and damages player
-                RayTracer tr;
-                tr.start = ePos + JPH::Vec3(0.0f, 0.35f, 0.0f);
-                tr.end = pEye - JPH::Vec3(0.0f, 0.15f, 0.0f);
-                tr.color = JPH::Vec3(1.0f, 0.45f, 0.1f);
-                tr.lifetime = 0.18f;
-                mTracers.push_back(tr);
-                mPlayerHP -= 6.0f;
-                mDamageFlash = 0.25f;
-                if (mAudio) mAudio->playPlayerHurt();
-                if (mPlayerHP <= 0.0f) {
-                    mPlayerHP = mPlayerMaxHP;
-                    mPlayerCtrl->setPosition(mPlayerSpawn);
-                    mDamageFlash = 0.6f;
+                JPH::Vec3 muzzle = ePos + JPH::Vec3(0.0f, 0.35f, 0.0f);
+                if (e->useProjectile) {
+                    JPH::Vec3 aimDir = (pEye - muzzle).NormalizedOr(dirToPlayer);
+                    Projectile p;
+                    p.bodyID = mPhysics.createProjectileSphere(muzzle + aimDir * 0.85f, 0.14f, 1.2f,
+                                                               aimDir * 24.0f, packUserData(BodyTagKind::Projectile));
+                    p.damage = 14.0f;
+                    p.knockback = 120.0f;
+                    mProjectiles.push_back(p);
+                } else {
+                    RayTracer tr;
+                    tr.start = muzzle;
+                    tr.end = pEye - JPH::Vec3(0.0f, 0.15f, 0.0f);
+                    tr.color = JPH::Vec3(1.0f, 0.45f, 0.1f);
+                    tr.lifetime = 0.18f;
+                    mTracers.push_back(tr);
+                    mPlayerHP -= 5.0f;
+                    mDamageFlash = 0.22f;
+                    if (mAudio) mAudio->playPlayerHurt();
+                    if (mPlayerHP <= 0.0f) {
+                        mPlayerHP = mPlayerMaxHP;
+                        mPlayerCtrl->setPosition(mPlayerSpawn);
+                        mDamageFlash = 0.55f;
+                    }
                 }
             }
             if (!e->hasLOS || dist > e->attackRange * 1.25f) {
                 e->aiState = EnemyAIState::Chase;
             }
             break;
+
         case EnemyAIState::Dead:
             break;
         }
 
-        if (moveSpeed > 0.0f) {
-            e->mover->step(aiMove, dir, dir.Cross(JPH::Vec3::sAxisY()), dt, moveSpeed, 5.0f,
-                           false, &e->rig->bodyIDs());
+        // Obstacle whisker avoidance + ally separation
+        JPH::Vec3 right = steerForward.Cross(JPH::Vec3::sAxisY()).NormalizedOr(JPH::Vec3::sAxisX());
+        JPH::Vec3 probeOrigin = ePos + JPH::Vec3(0.0f, 0.1f, 0.0f);
+        JPH::Vec3 moveWorld = (steerForward * aiMove.forward + right * aiMove.strafe).NormalizedOr(steerForward);
+        RaycastHit fwdHit = mPhysics.castRay(probeOrigin, moveWorld, 2.0f, &e->rig->bodyIDs());
+        if (fwdHit.hit) {
+            aiMove.forward = -0.35f;
+            e->strafeDir = -e->strafeDir;
+            e->strafeTimer = 0.0f;
+            aiMove.strafe = e->strafeDir;
+            aiMove.jump = true;
         } else {
-            e->mover->step({}, dir, dir.Cross(JPH::Vec3::sAxisY()), dt, 0.0f, 5.0f,
-                           false, &e->rig->bodyIDs());
+            RaycastHit sideHit = mPhysics.castRay(probeOrigin, right * e->strafeDir, 1.7f, &e->rig->bodyIDs());
+            if (sideHit.hit) {
+                e->strafeDir = -e->strafeDir;
+                e->strafeTimer = 0.0f;
+                aiMove.strafe = e->strafeDir;
+            }
         }
 
+        // Fan out from neighboring enemies
+        for (size_t j = 0; j < mEnemies.size(); ++j) {
+            if (j == i || mEnemies[j]->aiState == EnemyAIState::Dead) continue;
+            JPH::Vec3 sep = ePos - mEnemies[j]->mover->position();
+            sep.SetY(0.0f);
+            float sd = sep.Length();
+            if (sd > 1e-4f && sd < 2.8f) {
+                JPH::Vec3 sepDir = sep / sd;
+                aiMove.forward += sepDir.Dot(steerForward) * 0.7f;
+                aiMove.strafe += sepDir.Dot(right) * 0.7f;
+            }
+        }
+
+        e->yaw = std::atan2(steerForward.GetX(), steerForward.GetZ());
+        e->mover->step(aiMove, steerForward, right, dt, moveSpeed, 5.4f, false, &e->rig->bodyIDs());
+
+        JPH::Vec3 newPos = e->mover->position();
+        JPH::Vec3 delta = newPos - e->prevPos;
+        delta.SetY(0.0f);
+        e->totalMoved += delta.Length();
+        e->prevPos = newPos;
+
         float horizSpeed = JPH::Vec3(e->mover->velocity().GetX(), 0.0f, e->mover->velocity().GetZ()).Length();
-        float animScale = (horizSpeed > 0.2f) ? std::clamp(horizSpeed / 2.2f, 0.6f, 2.0f) : 0.12f;
-        JPH::Vec3 feet = e->mover->position() - JPH::Vec3(0.0f, kEnemyFootOffset, 0.0f);
+        float animScale = (horizSpeed > 0.25f) ? std::clamp(horizSpeed / 2.4f, 0.75f, 2.3f) : 0.2f;
+        JPH::Vec3 feet = newPos - JPH::Vec3(0.0f, kEnemyFootOffset, 0.0f);
         e->rig->update(dt, animScale, feet, e->yaw);
     }
 }

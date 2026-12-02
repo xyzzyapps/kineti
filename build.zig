@@ -800,12 +800,12 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
     const demo_quake_cmd = b.addSystemCommand(&.{
         b.fmt("{s}/bin/kineti-quake{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
         "--demo-record",
-        "9",
+        "12",
         "raw_quake_demo.mp4",
     });
     demo_quake_cmd.setCwd(b.path("zig-out/bin"));
     demo_quake_cmd.step.dependOn(b.getInstallStep());
-    b.step("demo-quake", "Record 9s synchronized H.264 + AAC Quake skeletal sandbox video").dependOn(&demo_quake_cmd.step);
+    b.step("demo-quake", "Record 12s synchronized H.264 + AAC Quake skeletal sandbox video").dependOn(&demo_quake_cmd.step);
 
     // kineti-import: glTF 2.0 (Assimp) -> ozz skeleton/animations + .kskin (native tool)
     const import_mod = b.createModule(.{

@@ -62,11 +62,11 @@ zig build -Doptimize=ReleaseFast
 zig build run-quake
 zig build run-pong
 
-# Run all 8 headless Quake skeletal/physics/AI self-tests (no window required)
+# Run all 9 headless Quake skeletal/physics/AI self-tests (no window required)
 zig build test-quake -Doptimize=ReleaseFast
 
 # Record synchronized H.264 + AAC demo videos
-zig build demo-quake   # -> zig-out/bin/raw_quake_demo.mp4 (9s)
+zig build demo-quake   # -> zig-out/bin/raw_quake_demo.mp4 (12s)
 zig build demo-pong    # -> zig-out/bin/raw_demo.mp4 (14s)
 
 # Convert a glTF 2.0 model into baked .ozz + .kskin + rig.json

@@ -30,12 +30,12 @@ kineti/
 │       ├── physics/                # Jolt 5.2 wrapper (CastRay, GroupFilterTable, CharacterVirtual)
 │       ├── render/                 # Dual GL 3.3 / GLES 3.0 DebugRenderer & SkinRenderer
 │       ├── rig/rig.{h,cpp}         # RigAssets, RigInstance (Animated / Ragdoll / Blend)
-│       └── main.cpp                # App loop, ImGui HUD, FFmpeg capture, 8 headless `--selftest`s
+│       └── main.cpp                # App loop, ImGui HUD, FFmpeg capture, 9 headless `--selftest`s
 ├── tools/
 │   ├── import/main.cpp             # `kineti-import`: Assimp glTF 2.0 -> .ozz + .kskin + rig.json
 │   └── gen_cyber_skin.py           # Generates armored cyber_trooper.gltf matching CesiumMan rig
 ├── media/
-│   ├── kineti_quake_demo.mp4       # 1280x720 60fps H.264 + AAC Quake sandbox demo (9.0s)
+│   ├── kineti_quake_demo.mp4       # 1280x720 60fps H.264 + AAC Quake sandbox demo (12.0s)
 │   └── kineti_twitter.mp4          # 1280x720 60fps H.264 + AAC Table Tennis demo (14.0s)
 ├── vendor-config/                  # Generated Assimp/zlib headers & Jolt Emscripten `<type_traits>` prefix
 ├── vendor-docs/                    # Official README/HTML manuals copied from vendored upstream repos
@@ -93,7 +93,7 @@ Build & verification steps exposed by `build.zig`:
 - **`kskin::Vertex` (56 bytes):** `pos[3]`, `nrm[3]`, `uv[2]`, `uint16_t joints[4]`, normalized `float weights[4]`, serialized with magic `0x4E4B534B` (`"KSKN"`), joint name palette (<= 64), column-major `inverseBind` matrices, indices, and optional embedded PNG/JPEG bytes.
 
 ### 3.4 Headless Verification Suite (`kineti-quake --selftest`)
-All 8 tests run deterministically without a window or OpenGL context:
+All 9 tests run deterministically without a window or OpenGL context:
 1. `test_import_and_ozz` — verifies 100% joint name binding of `cesium_man.kskin` & `cyber_trooper.kskin` against `humanoid_skeleton.ozz`.
 2. `test_ragdoll_stability` — steps forceful ragdoll 180 ticks; asserts finite non-exploded bone poses.
 3. `test_hitscan_headshot_and_ragdoll` — raycasts head collider; asserts `>= 2.0x` multiplier, lethal damage, and `Animated -> Ragdoll` transition.
@@ -101,4 +101,5 @@ All 8 tests run deterministically without a window or OpenGL context:
 5. `test_ai_line_of_sight` — confirms unobstructed AI activation and static-wall occlusion.
 6. `test_fire_rate` — holds fire 1.0s; verifies expected shot cadence (no double-clock regression).
 7. `test_skin_swap_preserves_physics` — verifies zero bone/physics divergence across different active skins.
-8. `test_enemy_grounded` — steps 120 ticks and asserts `mover->isGrounded()` and `minBoneY` flush at floor `Y = 0`.
+8. `test_enemy_grounded` — steps 120 ticks and asserts enemies stay grounded flush at floor `Y = 0` (`lowestBoneY` near `0`).
+9. `test_ai_active_movement` — steps 180 ticks (3.0s) and asserts every enemy actively moves `>= 6.0 m` via waypoint patrol, pursuit, obstacle avoidance, and circle-strafing.
