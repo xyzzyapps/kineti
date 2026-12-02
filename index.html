@@ -3,111 +3,877 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kineti Engine — Interactive WebAssembly Examples</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171f2e'/%3E%3Cpolygon points='16,6 26,24 6,24' fill='%233b82f6'/%3E%3C/svg%3E" />
+  <title>Kineti Engine — Physics-First C++17 &amp; Zig Game Engine</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpolygon points='16,5 27,25 16,20 5,25' fill='%2306b6d4'/%3E%3C/svg%3E" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0c111b;
-      --card: #151d2b;
-      --border: #26344d;
-      --text: #e6edf7;
-      --muted: #93a4be;
-      --blue: #3b82f6;
+      --bg: #080a0f;
+      --bg-elev: #0f131c;
+      --card: #111622;
+      --card-hover: #151c2b;
+      --border: #1e2638;
+      --border-hi: #2e3b56;
+      --text: #eef2fb;
+      --muted: #8f9db7;
+      --subtle: #5f6d87;
       --cyan: #06b6d4;
+      --orange: #f97316;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
     body {
       min-height: 100vh;
-      background: radial-gradient(circle at top, #18233a 0%, var(--bg) 72%);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -8%, rgba(6, 182, 212, 0.13), transparent 68%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
       color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 28px 18px;
-      gap: 28px;
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .hero { text-align: center; max-width: 780px; }
-    .hero h1 { font-size: 2.2rem; letter-spacing: 0.06em; margin-bottom: 10px; }
-    .hero p { color: var(--muted); font-size: 1.02rem; line-height: 1.55; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-      gap: 20px;
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
       width: 100%;
-      max-width: 820px;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 22px;
     }
-    .card {
+
+    /* Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(8, 10, 15, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 62px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      font-size: 0.98rem;
+    }
+    .brand-ver {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(6, 182, 212, 0.12);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.28);
+      letter-spacing: 0.02em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-gh {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border-hi);
+      color: var(--text) !important;
+      font-weight: 600;
+      font-size: 0.84rem;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .nav-gh:hover { border-color: var(--cyan); background: var(--card-hover); }
+
+    /* Hero */
+    .hero {
+      padding: 58px 0 42px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 14px;
+    }
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .hero h1 {
+      font-size: clamp(2.15rem, 4.1vw, 3.25rem);
+      line-height: 1.08;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin-bottom: 16px;
+    }
+    .hero h1 span {
+      background: linear-gradient(95deg, #ffffff 10%, var(--cyan) 60%, #60a5fa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      font-size: 1.02rem;
+      color: var(--muted);
+      max-width: 56ch;
+      margin-bottom: 24px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 9px;
+      font-weight: 650;
+      font-size: 0.9rem;
+      border: 1px solid var(--border-hi);
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0891b2, #2563eb);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      box-shadow: 0 10px 28px rgba(6, 182, 212, 0.22);
+    }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+    }
+    .btn-secondary:hover { border-color: var(--cyan); background: var(--card-hover); }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat {
+      background: rgba(17, 22, 34, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat strong {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+    .stat span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Pipeline Panel */
+    .pipeline-card {
+      background: linear-gradient(180deg, #121827 0%, #0d111b 100%);
+      border: 1px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .pipeline-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dots { display: flex; gap: 6px; }
+    .dots i { display: block; width: 9px; height: 9px; border-radius: 50%; background: #2c374f; }
+    .dots i:first-child { background: #ef4444; }
+    .dots i:nth-child(2) { background: #f59e0b; }
+    .dots i:nth-child(3) { background: #10b981; }
+
+    .pipe-step {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      margin-bottom: 9px;
+    }
+    .pipe-step:last-of-type { margin-bottom: 0; }
+    .pipe-badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(6, 182, 212, 0.12);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.25);
+    }
+    .pipe-badge.orange {
+      background: rgba(249, 115, 22, 0.12);
+      color: var(--orange);
+      border-color: rgba(249, 115, 22, 0.25);
+    }
+    .pipe-badge.green {
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--green);
+      border-color: rgba(16, 185, 129, 0.25);
+    }
+    .pipe-step code {
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      color: var(--text);
+      display: block;
+    }
+    .pipe-step small {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
+    }
+    .pipe-note {
+      margin-top: 12px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pipe-note kbd {
+      background: #1f293d;
+      border: 1px solid #334361;
+      border-radius: 4px;
+      padding: 1px 6px;
+      color: var(--amber);
+    }
+
+    /* Section Headings */
+    .section {
+      padding: 34px 0;
+    }
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .sec-head h2 {
+      font-size: 1.45rem;
+      font-weight: 750;
+      letter-spacing: -0.015em;
+    }
+    .sec-head p {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    /* Demo Grid */
+    .demo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .demo-card {
+      position: relative;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 22px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      text-decoration: none;
-      color: inherit;
-      transition: transform 0.14s ease, border-color 0.14s ease;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
     }
-    .card:hover { transform: translateY(-3px); border-color: var(--cyan); }
-    .tag {
-      display: inline-block;
-      font-size: 0.74rem;
+    .demo-card:hover {
+      transform: translateY(-3px);
+      background: var(--card-hover);
+      border-color: var(--accent, var(--cyan));
+    }
+    .demo-card.quake { --accent: var(--cyan); }
+    .demo-card.hades { --accent: var(--orange); }
+    .demo-card.duel { --accent: var(--amber); }
+    .demo-card.pong { --accent: var(--blue); }
+
+    .demo-art {
+      height: 148px;
+      border-bottom: 1px solid var(--border);
+      background: #0a0e16;
+      position: relative;
+      overflow: hidden;
+    }
+    .demo-art svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .demo-live {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
       padding: 3px 8px;
-      border-radius: 6px;
-      margin-bottom: 6px;
-      background: #1e293b;
-      color: var(--cyan);
+      border-radius: 999px;
+      background: rgba(8, 10, 15, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--accent);
     }
-    .card.pong .tag { color: var(--blue); }
-    .card h2 { font-size: 1.28rem; margin-bottom: 6px; }
-    .card p { font-size: 0.92rem; color: var(--muted); line-height: 1.5; }
-    .cta {
-      display: inline-block;
+
+    .demo-body {
+      padding: 18px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
+    }
+    .demo-tags {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .demo-body h3 {
+      font-size: 1.24rem;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+    }
+    .demo-body p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      flex: 1;
+    }
+    .key-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .key-pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #0b0f18;
+      border: 1px solid var(--border-hi);
+      color: #c5d1e8;
+    }
+    .demo-foot {
       margin-top: 6px;
-      font-weight: 600;
-      color: var(--cyan);
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--accent);
     }
-    .card.pong .cta { color: var(--blue); }
-    footer { color: var(--muted); font-size: 0.85rem; text-align: center; }
-    footer a { color: var(--muted); }
+    .demo-foot span.src {
+      font-family: var(--mono);
+      font-weight: 500;
+      font-size: 0.75rem;
+      color: var(--subtle);
+    }
+
+    /* Pillars */
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .pillar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .pillar .num {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+    .pillar h3 {
+      font-size: 1.03rem;
+      margin-bottom: 7px;
+    }
+    .pillar p {
+      font-size: 0.87rem;
+      color: var(--muted);
+    }
+    .pillar code {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: #cfe0ff;
+    }
+
+    /* Terminal Quickstart */
+    .term-card {
+      background: #0a0d14;
+      border: 1px solid var(--border-hi);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .term-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #101522;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .copy-btn {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #1a2234;
+      color: var(--text);
+      border: 1px solid var(--border-hi);
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--cyan); }
+    pre.term-code {
+      padding: 16px 18px;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      color: #dbe7ff;
+    }
+    pre.term-code .cmt { color: #677694; }
+    pre.term-code .cmd { color: #38bdf8; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 26px 0 38px;
+      margin-top: 26px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 920px) {
+      .hero { grid-template-columns: 1fr; padding-top: 34px; }
+      .demo-grid { grid-template-columns: 1fr; }
+      .pillars { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links a:not(.nav-gh) { display: none; }
+    }
   </style>
 </head>
 <body>
-  <div class="hero">
-    <h1>KINETI ENGINE</h1>
-    <p>Cross-platform C/C++17 game engine built 100% with Zig 0.16 &amp; Emscripten WebGL2. Pick an interactive WebAssembly demo below.</p>
-  </div>
+  <header class="topbar">
+    <div class="container nav">
+      <a class="brand" href="#">
+        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#131a29" stroke="#26344d" />
+          <polygon points="16,6 26,24 16,19.5 6,24" fill="#06b6d4" />
+        </svg>
+        <span>KINETI</span>
+        <span class="brand-ver">C++17 · ZIG 0.16</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#demos">Live Demos</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#quickstart">Build Matrix</a>
+        <a class="nav-gh" href="https://github.com/xyzzyapps/kineti" target="_blank" rel="noopener">GitHub &nearr;</a>
+      </nav>
+    </div>
+  </header>
 
-  <div class="grid">
-    <a class="card" href="./quake/">
+  <main class="container">
+    <section class="hero">
       <div>
-        <span class="tag">Jolt Physics &bull; ozz-animation &bull; glTF 2.0</span>
-        <h2>Quake Skeletal Sandbox</h2>
-        <p>Rig-driven first-person sandbox where gameplay operates strictly on bones &amp; oriented Jolt colliders. Live-swap weighted glTF skins (CesiumMan &harr; CyberTrooper &harr; Bones+Colliders), shoot hitscan/projectiles with headshots, ragdoll knockback, and ozz pose blending.</p>
+        <div class="eyebrow"><span class="eyebrow-dot"></span>Zero CMake &bull; Zero MSVC &bull; Single Zig Build</div>
+        <h1>Physics &amp; bones first. <span>Swap models later.</span></h1>
+        <p class="hero-sub">
+          Kineti is a modular C/C++17 game engine built 100% with Zig 0.16. Gameplay operates strictly on
+          <strong>ozz skeletons</strong>, <strong>Jolt 5.2</strong> &amp; <strong>Box2D 3.0</strong> colliders, and
+          joint constraints&mdash;so visual skins stay completely optional and hot-swap live at runtime.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#demos">Play Live WebGL2 Demos &darr;</a>
+          <a class="btn btn-secondary" href="https://github.com/xyzzyapps/kineti/blob/main/SPEC.md" target="_blank" rel="noopener">Read SPEC.md</a>
+          <a class="btn btn-secondary" href="https://github.com/xyzzyapps/kineti" target="_blank" rel="noopener">Browse Source</a>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><strong>Jolt + Box2D 3</strong><span>3D/2D Ragdolls &amp; Rays</span></div>
+          <div class="stat"><strong>ozz + Assimp</strong><span>glTF 2.0 &rarr; .kskin</span></div>
+          <div class="stat"><strong>20 / 20 Tests</strong><span>Headless Self-Tests</span></div>
+          <div class="stat"><strong>Win &middot; Linux &middot; Web</strong><span>Single build.zig</span></div>
+        </div>
       </div>
-      <span class="cta">Launch Quake Sandbox &rarr;</span>
-    </a>
 
-    <a class="card pong" href="./pong/">
-      <div>
-        <span class="tag">Bullet Physics &bull; Box2D &bull; Flecs &bull; SoLoud</span>
-        <h2>3D Table Tennis</h2>
-        <p>Fast arcade physics ping-pong with LMB/RMB directional paddle swings, Magnus spin aerodynamics, multi-shot AI rallies, procedural SoLoud impacts, and additive GPU spark particles.</p>
+      <aside class="pipeline-card" aria-label="Decoupled Rig and Skin Pipeline">
+        <div class="pipeline-hdr">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <span>src/core/ &mdash; decoupled dataflow</span>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-badge">STEP 01</span>
+          <div>
+            <code>glTF 2.0 &rarr; kineti-import</code>
+            <small>Bakes humanoid_skeleton.ozz, walk anims, rig.json &amp; .kskin</small>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-badge orange">STEP 02</span>
+          <div>
+            <code>Game Logic &rarr; Bones + Colliders Only</code>
+            <small>Zero mesh includes in src/quake/, src/hades/, or src/duel/</small>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-badge green">STEP 03</span>
+          <div>
+            <code>Renderer &rarr; Optional Hot-Swapped Skin</code>
+            <small>Bind any .kskin or 2D vector costume onto live bone transforms</small>
+          </div>
+        </div>
+        <div class="pipe-note">
+          <span>Press <kbd>M</kbd> in Quake, Hades, or Duel</span>
+          <span>Live Zero-Restart Swap</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="section" id="demos">
+      <div class="sec-head">
+        <h2>Interactive WebAssembly Examples</h2>
+        <p>Compiled directly with Zig 0.16 + Emscripten WebGL2 (ES 3.0). Click any game to launch immediately in browser.</p>
       </div>
-      <span class="cta">Launch 3D Table Tennis &rarr;</span>
-    </a>
-  </div>
 
-  <footer>
-    Source &amp; Native Builds: <a href="https://github.com/xyzzyapps/kineti">github.com/xyzzyapps/kineti</a> &bull; PolyForm Noncommercial 1.0.0
-  </footer>
+      <div class="demo-grid">
+        <!-- 1. Quake -->
+        <a class="demo-card quake" href="./quake/">
+          <div class="demo-art">
+            <svg viewBox="0 0 420 150" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <linearGradient id="qbg" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0b1526"/>
+                  <stop offset="100%" stop-color="#090d16"/>
+                </linearGradient>
+              </defs>
+              <rect width="420" height="150" fill="url(#qbg)"/>
+              <g stroke="#1b304d" stroke-width="1">
+                <line x1="210" y1="62" x2="10" y2="150"/>
+                <line x1="210" y1="62" x2="110" y2="150"/>
+                <line x1="210" y1="62" x2="310" y2="150"/>
+                <line x1="210" y1="62" x2="410" y2="150"/>
+                <line x1="35" y1="100" x2="385" y2="100"/>
+                <line x1="15" y1="126" x2="405" y2="126"/>
+              </g>
+              <!--Rig Enemy Front-->
+              <g transform="translate(210,72)" stroke="#06b6d4" stroke-width="2" fill="none">
+                <rect x="-13" y="-12" width="26" height="32" rx="3" fill="rgba(6,182,212,0.14)"/>
+                <circle cx="0" cy="-22" r="9" stroke="#f97316" fill="rgba(249,115,22,0.2)"/>
+                <line x1="-13" y1="-6" x2="-24" y2="10"/>
+                <line x1="13" y1="-6" x2="26" y2="4"/>
+                <line x1="-7" y1="20" x2="-11" y2="44"/>
+                <line x1="7" y1="20" x2="11" y2="44"/>
+              </g>
+              <!-- Incoming glowing bullet & crosshair -->
+              <line x1="236" y1="76" x2="296" y2="96" stroke="#f59e0b" stroke-width="2.5"/>
+              <circle cx="298" cy="97" r="6" fill="#fb7185" stroke="#fde047" stroke-width="1.5"/>
+              <g stroke="#22c55e" stroke-width="1.6">
+                <circle cx="210" cy="64" r="10" fill="none"/>
+                <line x1="194" y1="64" x2="203" y2="64"/>
+                <line x1="217" y1="64" x2="226" y2="64"/>
+                <line x1="210" y1="48" x2="210" y2="57"/>
+                <line x1="210" y1="71" x2="210" y2="80"/>
+              </g>
+            </svg>
+            <span class="demo-live">3D FPS &bull; WebGL2</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-tags">Jolt 5.2 &bull; ozz-animation &bull; Shared Core</div>
+            <h3>Quake Skeletal Sandbox</h3>
+            <p>First-person shooter built purely on bones &amp; oriented Jolt hitboxes. Enemies strafe, face you cleanly, and fire glowing bullets; headshot ragdolls blend back via <code>BlendingJob</code>.</p>
+            <div class="key-row">
+              <span class="key-pill">WASD</span>
+              <span class="key-pill">LMB Fire</span>
+              <span class="key-pill">1 / 2 Weapon</span>
+              <span class="key-pill">M Swap Skin</span>
+              <span class="key-pill">R Ragdoll</span>
+            </div>
+            <div class="demo-foot">
+              <span>Launch Quake Sandbox &rarr;</span>
+              <span class="src">src/quake/</span>
+            </div>
+          </div>
+        </a>
+
+        <!-- 2. Hades -->
+        <a class="demo-card hades" href="./hades/">
+          <div class="demo-art">
+            <svg viewBox="0 0 420 150" preserveAspectRatio="xMidYMid slice">
+              <rect width="420" height="150" fill="#120d19"/>
+              <!-- Iso Grid -->
+              <g stroke="#2a223d" stroke-width="1">
+                <polygon points="210,18 360,78 210,138 60,78" fill="rgba(42,34,61,0.35)" stroke="#6d28d9"/>
+                <line x1="135" y1="48" x2="285" y2="108"/>
+                <line x1="285" y1="48" x2="135" y2="108"/>
+              </g>
+              <!-- Dash Ghosts -->
+              <circle cx="132" cy="96" r="10" fill="none" stroke="#06b6d4" stroke-opacity="0.35" stroke-width="1.5"/>
+              <circle cx="158" cy="86" r="12" fill="none" stroke="#06b6d4" stroke-opacity="0.6" stroke-width="1.5"/>
+              <!-- Cleave Arc -->
+              <path d="M 192 52 A 52 34 0 0 1 258 84" fill="none" stroke="#f97316" stroke-width="7" stroke-linecap="round" stroke-opacity="0.78"/>
+              <path d="M 192 52 A 52 34 0 0 1 258 84" fill="none" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
+              <!-- Hero & Skelly Dummy -->
+              <g transform="translate(182,76)" stroke="#38bdf8" stroke-width="2" fill="rgba(56,189,248,0.2)">
+                <rect x="-8" y="-12" width="16" height="22" rx="3"/>
+                <circle cx="0" cy="-19" r="6"/>
+              </g>
+              <g transform="translate(244,68)" stroke="#f59e0b" stroke-width="2" fill="rgba(245,158,11,0.2)">
+                <rect x="-8" y="-12" width="16" height="22" rx="3"/>
+                <circle cx="0" cy="-19" r="6"/>
+              </g>
+            </svg>
+            <span class="demo-live">Isometric &bull; Shared Core</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-tags">Same Rig &amp; .kskin Assets as Quake</div>
+            <h3>Hades Isometric Training</h3>
+            <p>Hades-style underworld courtyard sharing Quake's <code>src/core/</code> &amp; skins. Features dash i-frames + ghosts, 3-hit cleave combo, Nova slam, Bloodstone cast, and Skelly dummy recovery.</p>
+            <div class="key-row">
+              <span class="key-pill">WASD Move</span>
+              <span class="key-pill">Space Dash</span>
+              <span class="key-pill">LMB / RMB</span>
+              <span class="key-pill">Q Cast</span>
+              <span class="key-pill">T Spar</span>
+              <span class="key-pill">M Swap</span>
+            </div>
+            <div class="demo-foot">
+              <span>Launch Hades Courtyard &rarr;</span>
+              <span class="src">src/hades/</span>
+            </div>
+          </div>
+        </a>
+
+        <!-- 3. Cowboy Duel -->
+        <a class="demo-card duel" href="./duel/">
+          <div class="demo-art">
+            <svg viewBox="0 0 420 150" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <linearGradient id="dbg" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#451a14"/>
+                  <stop offset="72%" stop-color="#9a3412"/>
+                  <stop offset="100%" stop-color="#2e1810"/>
+                </linearGradient>
+              </defs>
+              <rect width="420" height="150" fill="url(#dbg)"/>
+              <circle cx="210" cy="68" r="32" fill="#fbbf24" fill-opacity="0.88"/>
+              <rect x="0" y="114" width="420" height="36" fill="#452715"/>
+              <line x1="0" y1="114" x2="420" y2="114" stroke="#d97706" stroke-width="2"/>
+              <!-- Sheriff Left -->
+              <g transform="translate(105,94)" stroke="#60a5fa" stroke-width="2.2" fill="#1d4ed8">
+                <rect x="-7" y="-12" width="14" height="20"/>
+                <circle cx="0" cy="-20" r="6" fill="#fed7aa" stroke="none"/>
+                <line x1="-12" y1="-26" x2="12" y2="-26" stroke="#78350f" stroke-width="3"/>
+                <line x1="4" y1="-6" x2="26" y2="-8" stroke="#e2e8f0" stroke-width="2.5"/>
+              </g>
+              <!-- Tracer & Detaching Hat Right -->
+              <line x1="133" y1="86" x2="310" y2="70" stroke="#fde047" stroke-width="2" stroke-dasharray="6 4"/>
+              <g transform="translate(315,94)" stroke="#f87171" stroke-width="2.2" fill="#991b1b">
+                <rect x="-7" y="-12" width="14" height="20"/>
+                <circle cx="0" cy="-20" r="6" fill="#fed7aa" stroke="none"/>
+              </g>
+              <g transform="translate(328,46) rotate(-25)">
+                <line x1="-12" y1="0" x2="12" y2="0" stroke="#18181b" stroke-width="3.5"/>
+                <rect x="-6" y="-8" width="12" height="8" fill="#18181b"/>
+              </g>
+            </svg>
+            <span class="demo-live">2D Box2D 3.0</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-tags">Box2D 3.0 &bull; 8-Bone Ragdoll &bull; 3 Skins</div>
+            <h3>Cowboy Duel (2D)</h3>
+            <p>High-noon quick-draw standoff (<code>WAIT... &rarr; DRAW!</code>) using Box2D 3.0 kinematic-to-revolute ragdolls, detachable spinning cowboy hats, crouch dodge, crates, and live 2D skin swapping.</p>
+            <div class="key-row">
+              <span class="key-pill">A / D Step</span>
+              <span class="key-pill">S Crouch</span>
+              <span class="key-pill">LMB Fire</span>
+              <span class="key-pill">R Reload</span>
+              <span class="key-pill">M 2D Skin</span>
+            </div>
+            <div class="demo-foot">
+              <span>Launch Cowboy Duel &rarr;</span>
+              <span class="src">src/duel/</span>
+            </div>
+          </div>
+        </a>
+
+        <!-- 4. Pong -->
+        <a class="demo-card pong" href="./pong/">
+          <div class="demo-art">
+            <svg viewBox="0 0 420 150" preserveAspectRatio="xMidYMid slice">
+              <rect width="420" height="150" fill="#09101d"/>
+              <!-- Perspective Table -->
+              <polygon points="110,58 310,58 365,126 55,126" fill="#1d4ed8" stroke="#93c5fd" stroke-width="2"/>
+              <line x1="210" y1="58" x2="210" y2="126" stroke="#e2e8f0" stroke-width="1.5"/>
+              <line x1="82" y1="90" x2="338" y2="90" stroke="#f8fafc" stroke-width="3"/>
+              <!-- Spin Trajectory -->
+              <path d="M 135 112 Q 210 38 292 78" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>
+              <circle cx="222" cy="60" r="6" fill="#f97316"/>
+              <!-- Paddle -->
+              <ellipse cx="132" cy="112" rx="16" ry="12" transform="rotate(-18 132 112)" fill="#ef4444" stroke="#fca5a5" stroke-width="1.5"/>
+            </svg>
+            <span class="demo-live">3D Physics &bull; Bullet</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-tags">Bullet 3.25 &bull; Flecs ECS &bull; SoLoud Audio</div>
+            <h3>3D Table Tennis</h3>
+            <p>Arcade 3D ping-pong with directional mouse drag swings, Magnus topspin/sidespin aerodynamics, multi-shot AI rallies, procedural impact synthesis, and GPU spark particles.</p>
+            <div class="key-row">
+              <span class="key-pill">Mouse Move</span>
+              <span class="key-pill">LMB Right Swing</span>
+              <span class="key-pill">RMB Left Swing</span>
+              <span class="key-pill">WASD / Arrows 2P</span>
+            </div>
+            <div class="demo-foot">
+              <span>Launch Table Tennis &rarr;</span>
+              <span class="src">src/pong/</span>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="sec-head">
+        <h2>Built for Fast Engine Iteration</h2>
+        <p>Why Kineti keeps gameplay strictly separated from rendering assets.</p>
+      </div>
+      <div class="pillars">
+        <div class="pillar">
+          <div class="num">01 / BONES &amp; COLLIDERS FIRST</div>
+          <h3>Zero Mesh Lock-In</h3>
+          <p>Prototype full combat, AI line-of-sight, ragdolls, and hitboxes on raw <code>ozz</code> skeletons &amp; <code>Jolt</code>/<code>Box2D</code> shapes before any final character art exists.</p>
+        </div>
+        <div class="pillar">
+          <div class="num">02 / PURE ZIG 0.16 BUILD</div>
+          <h3>Zero CMake &middot; Zero MSVC</h3>
+          <p>One <code>build.zig</code> compiles Jolt, Bullet, Box2D 3.0, Assimp, ozz, Flecs, ImGui, SDL2 &amp; SoLoud natively on Windows/Linux, cross-compiles ELF64, and links WebGL2 via <code>em++</code>.</p>
+        </div>
+        <div class="pillar">
+          <div class="num">03 / HEADLESS TESTS &amp; MP4</div>
+          <h3>Deterministic Verification</h3>
+          <p><code>zig build test</code> runs 20 windowless simulation tests across Quake, Hades &amp; Duel, while <code>--demo-record</code> captures synchronized 720p60 H.264 + AAC video.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="quickstart">
+      <div class="sec-head">
+        <h2>Quickstart &amp; Cross-Compilation</h2>
+        <p>Clone with tracked vendor submodules and build desktop, Linux ELF64, or WASM targets.</p>
+      </div>
+      <div class="term-card">
+        <div class="term-bar">
+          <span>shell &mdash; zig 0.16.0</span>
+          <button class="copy-btn" type="button" onclick="copyCmd(this)">Copy Commands</button>
+        </div>
+        <pre class="term-code" id="quickstart-code"><span class="cmt"># 1. Clone repo + 19 pinned C/C++ vendor submodules</span>
+<span class="cmd">git clone --recursive</span> https://github.com/xyzzyapps/kineti.git &amp;&amp; cd kineti
+
+<span class="cmt"># 2. Build all native apps &amp; run all 20 headless tests (Quake + Hades + Duel)</span>
+<span class="cmd">zig build</span> -Doptimize=ReleaseFast
+<span class="cmd">zig build test</span> -Doptimize=ReleaseFast
+
+<span class="cmt"># 3. Cross-compile headless Linux x86_64 ELF64 binaries from Windows/macOS</span>
+<span class="cmd">zig build</span> -Dtarget=x86_64-linux-gnu -Dheadless=true -Dffmpeg=false -Doptimize=ReleaseFast
+
+<span class="cmt"># 4. Build all 4 interactive WebGL2 WebAssembly bundles into web/</span>
+<span class="cmd">zig build wasm</span> -Doptimize=ReleaseFast</pre>
+      </div>
+    </section>
+
+    <footer>
+      <div>Copyright &copy; 2026 Xyzzy Apps &bull; PolyForm Noncommercial License 1.0.0</div>
+      <div class="links">
+        <a href="https://github.com/xyzzyapps/kineti" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/xyzzyapps/kineti/blob/main/README.md" target="_blank" rel="noopener">README</a>
+        <a href="https://github.com/xyzzyapps/kineti/blob/main/SPEC.md" target="_blank" rel="noopener">SPEC</a>
+        <a href="https://github.com/xyzzyapps/kineti/actions" target="_blank" rel="noopener">Linux CI</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    function copyCmd(btn) {
+      var text = document.getElementById('quickstart-code').innerText;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = 'Copied!';
+          setTimeout(function () { btn.textContent = 'Copy Commands'; }, 1600);
+        });
+      }
+    }
+  </script>
 </body>
 </html>
