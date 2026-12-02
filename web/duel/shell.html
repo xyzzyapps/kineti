@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kineti Engine — Cowboy Duel 2D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1512'/%3E%3Ccircle cx='16' cy='14' r='7' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #14100d;
+      --panel: #211914;
+      --border: #463226;
+      --text: #f6ede4;
+      --muted: #bca796;
+      --accent: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #312018 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+      user-select: none;
+    }
+    header {
+      width: 100%;
+      max-width: 1300px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    header h1 { font-size: 1.05rem; letter-spacing: 0.04em; font-weight: 700; }
+    header a { color: var(--accent); text-decoration: none; margin-right: 10px; font-size: 0.9rem; }
+    #status { font-size: 0.85rem; color: var(--muted); }
+    .stage {
+      background: #0d0a08;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    canvas#canvas {
+      display: block;
+      width: 1280px;
+      height: 720px;
+      max-width: 96vw;
+      max-height: 76vh;
+      border-radius: 6px;
+      outline: none;
+      cursor: crosshair;
+    }
+    footer {
+      width: 100%;
+      max-width: 1300px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+    kbd {
+      background: #33251d;
+      border: 1px solid #594032;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.8rem;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="../">&larr; Examples</a>KINETI ENGINE &mdash; Cowboy Duel (Box2D 3.0 Quick-Draw)</h1>
+    <div id="status">Loading WebAssembly&hellip;</div>
+  </header>
+
+  <main class="stage">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  </main>
+
+  <footer>
+    <kbd>A / D</kbd> Step &nbsp;&bull;&nbsp;
+    <kbd>S</kbd> Crouch Dodge &nbsp;&bull;&nbsp;
+    <kbd>Mouse + LMB</kbd> Aim &amp; Shoot (Wait for <b>DRAW!</b>) &nbsp;&bull;&nbsp;
+    <kbd>R</kbd> Reload &nbsp;&bull;&nbsp;
+    <kbd>M</kbd> Swap 2D Skin (Bones+Box2D / Outlaw Sheriff / Mecha Gunslinger) &nbsp;&bull;&nbsp;
+    <kbd>Space</kbd> Next Round
+  </footer>
+
+  <script>
+    var statusElement = document.getElementById('status');
+    var canvasElement = document.getElementById('canvas');
+    canvasElement.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    canvasElement.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      statusElement.textContent = 'WebGL context lost. Please reload the page.';
+    }, false);
+
+    var Module = {
+      canvas: canvasElement,
+      setStatus: function (text) {
+        statusElement.textContent = text || 'Ready (WebGL2 + WASM + Box2D 3.0)';
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function (left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        Module.setStatus(left ? 'Loading (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')...' : 'Ready (WebGL2 + WASM + Box2D 3.0)');
+      },
+      onRuntimeInitialized: function () {
+        Module.setStatus('Ready (WebGL2 + WASM + Box2D 3.0)');
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

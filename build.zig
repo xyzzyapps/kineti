@@ -50,6 +50,7 @@ const LibCtx = struct {
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
     is_wasm: bool,
+    headless: bool = false,
     emsdk_root: []const u8,
 
     fn configureModule(self: LibCtx, m: *std.Build.Module, is_cpp: bool) void {
@@ -107,7 +108,7 @@ const CommonLibs = struct {
     box2d: *std.Build.Step.Compile,
     bullet: *std.Build.Step.Compile,
     soloud: *std.Build.Step.Compile,
-    imgui: *std.Build.Step.Compile,
+    imgui: ?*std.Build.Step.Compile,
 };
 
 fn buildCommonLibs(ctx: LibCtx) CommonLibs {
@@ -202,34 +203,42 @@ fn buildCommonLibs(ctx: LibCtx) CommonLibs {
     });
 
     // --- Dear ImGui ---
-    const imgui = ctx.makeCppStaticLib("imgui");
-    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui"));
-    imgui.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
-    if (!ctx.is_wasm) {
-        imgui.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
+    var imgui: ?*std.Build.Step.Compile = null;
+    if (!ctx.headless) {
+        const ig = ctx.makeCppStaticLib("imgui");
+        ig.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+        ig.root_module.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+        if (!ctx.is_wasm) {
+            if (ctx.target.result.os.tag == .windows) {
+                ig.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
+            } else {
+                ig.root_module.linkSystemLibrary("SDL2", .{});
+            }
+        }
+        const imgui_flags: []const []const u8 = if (ctx.is_wasm) &.{
+            "-std=c++17",
+            "-fno-exceptions",
+            "-DIMGUI_IMPL_OPENGL_ES3",
+            "-Wno-everything",
+        } else &.{
+            "-std=c++17",
+            "-Wno-everything",
+        };
+        ig.root_module.addCSourceFiles(.{
+            .root = b.path("vendor/cimgui-src/imgui"),
+            .files = &.{
+                "imgui.cpp",
+                "imgui_draw.cpp",
+                "imgui_tables.cpp",
+                "imgui_widgets.cpp",
+                "imgui_demo.cpp",
+                "backends/imgui_impl_sdl2.cpp",
+                "backends/imgui_impl_opengl3.cpp",
+            },
+            .flags = imgui_flags,
+        });
+        imgui = ig;
     }
-    const imgui_flags: []const []const u8 = if (ctx.is_wasm) &.{
-        "-std=c++17",
-        "-fno-exceptions",
-        "-DIMGUI_IMPL_OPENGL_ES3",
-        "-Wno-everything",
-    } else &.{
-        "-std=c++17",
-        "-Wno-everything",
-    };
-    imgui.root_module.addCSourceFiles(.{
-        .root = b.path("vendor/cimgui-src/imgui"),
-        .files = &.{
-            "imgui.cpp",
-            "imgui_draw.cpp",
-            "imgui_tables.cpp",
-            "imgui_widgets.cpp",
-            "imgui_demo.cpp",
-            "backends/imgui_impl_sdl2.cpp",
-            "backends/imgui_impl_opengl3.cpp",
-        },
-        .flags = imgui_flags,
-    });
 
     return .{
         .flecs = flecs,
@@ -404,8 +413,15 @@ fn addKinetiEngineIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) v
     }
 }
 
-fn addQuakeIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
-    m.addIncludePath(b.path("src/quake"));
+fn addCoreIncludes(
+    m: *std.Build.Module,
+    b: *std.Build,
+    is_wasm: bool,
+    is_windows: bool,
+    headless: bool,
+    enable_ffmpeg: bool,
+) void {
+    m.addIncludePath(b.path("src/core"));
     m.addIncludePath(b.path("vendor/joltphysics-src"));
     m.addIncludePath(b.path("vendor/ozz_animation-src/include"));
     m.addIncludePath(b.path("vendor/nlohmann_json-src/include"));
@@ -414,29 +430,136 @@ fn addQuakeIncludes(m: *std.Build.Module, b: *std.Build, is_wasm: bool) void {
     m.addIncludePath(b.path("vendor/spdlog-src/include"));
     m.addIncludePath(b.path("vendor/flecs-src/include"));
     m.addIncludePath(b.path("vendor/soloud-src/include"));
-    m.addIncludePath(b.path("vendor/cimgui-src/imgui"));
-    m.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
-    if (!is_wasm) {
-        m.addIncludePath(b.path("vendor/sdl2-src/include"));
+    if (!headless) {
+        m.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+        m.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+    }
+    if (!is_wasm and !headless) {
+        if (is_windows) {
+            m.addIncludePath(b.path("vendor/sdl2-src/include"));
+            if (enable_ffmpeg) {
+                m.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+            }
+        }
         m.addIncludePath(b.path("vendor/glew-src/include"));
     }
 }
 
-fn linkNativeSystemLibs(m: *std.Build.Module, is_windows: bool) void {
-    if (is_windows) {
-        for ([_][]const u8{
-            "opengl32", "ws2_32", "winmm",   "gdi32",   "user32",  "kernel32", "ole32",
-            "oleaut32", "imm32",  "version", "setupapi", "uuid",    "advapi32", "shell32",
-            "dinput8",  "cfgmgr32", "dxguid",
-        }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
-    } else {
-        for ([_][]const u8{ "GL", "dl", "pthread" }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
+fn addDuelIncludes(
+    m: *std.Build.Module,
+    b: *std.Build,
+    is_wasm: bool,
+    is_windows: bool,
+    headless: bool,
+    enable_ffmpeg: bool,
+) void {
+    m.addIncludePath(b.path("src/core"));
+    m.addIncludePath(b.path("src/duel"));
+    m.addIncludePath(b.path("vendor/box2d-src/include"));
+    m.addIncludePath(b.path("vendor/spdlog-src/include"));
+    m.addIncludePath(b.path("vendor/soloud-src/include"));
+    if (!headless) {
+        m.addIncludePath(b.path("vendor/cimgui-src/imgui"));
+        m.addIncludePath(b.path("vendor/cimgui-src/imgui/backends"));
+    }
+    if (!is_wasm and !headless) {
+        if (is_windows) {
+            m.addIncludePath(b.path("vendor/sdl2-src/include"));
+            if (enable_ffmpeg) {
+                m.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+            }
+        }
+        m.addIncludePath(b.path("vendor/glew-src/include"));
     }
 }
 
-pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{});
+fn buildKinetiCore(
+    ctx: LibCtx,
+    is_windows: bool,
+    enable_ffmpeg: bool,
+    flags: []const []const u8,
+) *std.Build.Step.Compile {
+    const b = ctx.b;
+    const lib = ctx.makeCppStaticLib(if (ctx.is_wasm) "kineti_core_wasm_3d" else "kineti_core");
+    addCoreIncludes(lib.root_module, b, ctx.is_wasm, is_windows, ctx.headless, enable_ffmpeg);
+
+    var srcs: std.ArrayList([]const u8) = .empty;
+    srcs.appendSlice(b.allocator, &.{
+        "physics/physics_world.cpp",
+        "physics/character_controller.cpp",
+        "rig/rig.cpp",
+        "render/skin_renderer.cpp",
+        "audio/audio.cpp",
+        "video/video.cpp",
+    }) catch @panic("OOM");
+    if (!ctx.headless) {
+        srcs.append(b.allocator, "render/debug_renderer.cpp") catch @panic("OOM");
+    }
+
+    lib.root_module.addCSourceFiles(.{
+        .root = b.path("src/core"),
+        .files = srcs.toOwnedSlice(b.allocator) catch @panic("OOM"),
+        .flags = flags,
+    });
+    if (!ctx.is_wasm and !ctx.headless and !is_windows) {
+        lib.root_module.linkSystemLibrary("SDL2", .{});
+    }
+    return lib;
+}
+
+fn linkNativeSystemLibs(m: *std.Build.Module, b: *std.Build, is_windows: bool, headless: bool, enable_ffmpeg: bool) void {
+    if (headless) {
+        if (is_windows) {
+            for ([_][]const u8{ "ws2_32", "winmm", "user32", "kernel32", "advapi32" }) |sys_lib| {
+                m.linkSystemLibrary(sys_lib, .{});
+            }
+        } else {
+            for ([_][]const u8{ "dl", "pthread" }) |sys_lib| {
+                m.linkSystemLibrary(sys_lib, .{});
+            }
+        }
+        return;
+    }
+
+    if (is_windows) {
+        if (enable_ffmpeg) {
+            for ([_][]const u8{
+                "vendor/ffmpeg-src/lib/libavcodec.dll.a",
+                "vendor/ffmpeg-src/lib/libavformat.dll.a",
+                "vendor/ffmpeg-src/lib/libavutil.dll.a",
+                "vendor/ffmpeg-src/lib/libswscale.dll.a",
+            }) |imp_lib| m.addObjectFile(b.path(imp_lib));
+        }
+        for ([_][]const u8{
+            "opengl32", "ws2_32", "winmm", "gdi32", "user32", "kernel32", "ole32",
+            "oleaut32", "imm32", "version", "setupapi", "uuid", "advapi32", "shell32",
+            "dinput8", "cfgmgr32", "dxguid",
+        }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
+    } else {
+        m.linkSystemLibrary("SDL2", .{});
+        for ([_][]const u8{ "GL", "dl", "pthread" }) |sys_lib| m.linkSystemLibrary(sys_lib, .{});
+        if (enable_ffmpeg) {
+            for ([_][]const u8{ "avcodec", "avformat", "avutil", "swscale" }) |sys_lib| {
+                m.linkSystemLibrary(sys_lib, .{});
+            }
+        }
+    }
+}
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const is_windows = target.result.os.tag == .windows;
+    const headless = b.option(
+        bool,
+        "headless",
+        "Build headless CLI/self-test binaries without SDL2/OpenGL/ImGui (used for Linux cross-compile)",
+    ) orelse false;
+    const enable_ffmpeg = b.option(
+        bool,
+        "ffmpeg",
+        "Enable FFmpeg MP4 video/audio recording (native desktop only)",
+    ) orelse (!headless and target.query.isNative());
     const emsdk_root = b.option(
         []const u8,
         "emsdk",
@@ -451,70 +574,73 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
         .target = target,
         .optimize = optimize,
         .is_wasm = false,
+        .headless = headless,
         .emsdk_root = emsdk_root,
     };
 
-    const sdl2 = native_ctx.makeCStaticLib("sdl2");
-    sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
-    sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/src"));
-    sdl2.root_module.addIncludePath(b.path("vendor/sdl2-src/src/video/khronos"));
+    // Windows compiles SDL2 from vendored source; Linux links system libSDL2.
+    var sdl2: ?*std.Build.Step.Compile = null;
+    if (!headless and is_windows) {
+        const sdl = native_ctx.makeCStaticLib("sdl2");
+        sdl.root_module.addIncludePath(b.path("vendor/sdl2-src/include"));
+        sdl.root_module.addIncludePath(b.path("vendor/sdl2-src/src"));
+        sdl.root_module.addIncludePath(b.path("vendor/sdl2-src/src/video/khronos"));
 
-    const sdl_flags: []const []const u8 = &.{
-        "-std=gnu11",
-        "-DHAVE_LIBC=1",
-        "-D_INC_WINSDKVER",
-        "-DHAVE_SHELLSCALINGAPI_H=1",
-        "-DSDL_VIDEO_RENDER_D3D=0",
-        "-DSDL_VIDEO_RENDER_D3D11=0",
-        "-DSDL_VIDEO_RENDER_D3D12=0",
-        "-Wno-everything",
-    };
+        const sdl_flags: []const []const u8 = &.{
+            "-std=gnu11",
+            "-DHAVE_LIBC=1",
+            "-D_INC_WINSDKVER",
+            "-DHAVE_SHELLSCALINGAPI_H=1",
+            "-DSDL_VIDEO_RENDER_D3D=0",
+            "-DSDL_VIDEO_RENDER_D3D11=0",
+            "-DSDL_VIDEO_RENDER_D3D12=0",
+            "-Wno-everything",
+        };
 
-    const sdl_common_dirs: []const []const u8 = &.{
-        "vendor/sdl2-src/src",
-        "vendor/sdl2-src/src/atomic",
-        "vendor/sdl2-src/src/audio",
-        "vendor/sdl2-src/src/audio/disk",
-        "vendor/sdl2-src/src/audio/dummy",
-        "vendor/sdl2-src/src/cpuinfo",
-        "vendor/sdl2-src/src/dynapi",
-        "vendor/sdl2-src/src/events",
-        "vendor/sdl2-src/src/file",
-        "vendor/sdl2-src/src/joystick",
-        "vendor/sdl2-src/src/joystick/hidapi",
-        "vendor/sdl2-src/src/joystick/hidapi/steam",
-        "vendor/sdl2-src/src/joystick/virtual",
-        "vendor/sdl2-src/src/haptic",
-        "vendor/sdl2-src/src/hidapi",
-        "vendor/sdl2-src/src/libm",
-        "vendor/sdl2-src/src/locale",
-        "vendor/sdl2-src/src/misc",
-        "vendor/sdl2-src/src/power",
-        "vendor/sdl2-src/src/render",
-        "vendor/sdl2-src/src/render/opengl",
-        "vendor/sdl2-src/src/render/opengles2",
-        "vendor/sdl2-src/src/render/software",
-        "vendor/sdl2-src/src/sensor",
-        "vendor/sdl2-src/src/sensor/dummy",
-        "vendor/sdl2-src/src/stdlib",
-        "vendor/sdl2-src/src/thread",
-        "vendor/sdl2-src/src/timer",
-        "vendor/sdl2-src/src/video",
-        "vendor/sdl2-src/src/video/dummy",
-        "vendor/sdl2-src/src/video/yuv2rgb",
-    };
-    for (sdl_common_dirs) |dir_path| {
-        const files = collectFiles(b, dir_path, &.{".c"}, false);
-        if (files.len > 0) {
-            sdl2.root_module.addCSourceFiles(.{
-                .root = b.path(dir_path),
-                .files = files,
-                .flags = sdl_flags,
-            });
+        const sdl_common_dirs: []const []const u8 = &.{
+            "vendor/sdl2-src/src",
+            "vendor/sdl2-src/src/atomic",
+            "vendor/sdl2-src/src/audio",
+            "vendor/sdl2-src/src/audio/disk",
+            "vendor/sdl2-src/src/audio/dummy",
+            "vendor/sdl2-src/src/cpuinfo",
+            "vendor/sdl2-src/src/dynapi",
+            "vendor/sdl2-src/src/events",
+            "vendor/sdl2-src/src/file",
+            "vendor/sdl2-src/src/joystick",
+            "vendor/sdl2-src/src/joystick/hidapi",
+            "vendor/sdl2-src/src/joystick/hidapi/steam",
+            "vendor/sdl2-src/src/joystick/virtual",
+            "vendor/sdl2-src/src/haptic",
+            "vendor/sdl2-src/src/hidapi",
+            "vendor/sdl2-src/src/libm",
+            "vendor/sdl2-src/src/locale",
+            "vendor/sdl2-src/src/misc",
+            "vendor/sdl2-src/src/power",
+            "vendor/sdl2-src/src/render",
+            "vendor/sdl2-src/src/render/opengl",
+            "vendor/sdl2-src/src/render/opengles2",
+            "vendor/sdl2-src/src/render/software",
+            "vendor/sdl2-src/src/sensor",
+            "vendor/sdl2-src/src/sensor/dummy",
+            "vendor/sdl2-src/src/stdlib",
+            "vendor/sdl2-src/src/thread",
+            "vendor/sdl2-src/src/timer",
+            "vendor/sdl2-src/src/video",
+            "vendor/sdl2-src/src/video/dummy",
+            "vendor/sdl2-src/src/video/yuv2rgb",
+        };
+        for (sdl_common_dirs) |dir_path| {
+            const files = collectFiles(b, dir_path, &.{".c"}, false);
+            if (files.len > 0) {
+                sdl.root_module.addCSourceFiles(.{
+                    .root = b.path(dir_path),
+                    .files = files,
+                    .flags = sdl_flags,
+                });
+            }
         }
-    }
 
-    if (is_windows) {
         const sdl_win_dirs: []const []const u8 = &.{
             "vendor/sdl2-src/src/core/windows",
             "vendor/sdl2-src/src/misc/windows",
@@ -538,239 +664,260 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
         for (sdl_win_dirs) |dir_path| {
             const files = collectFiles(b, dir_path, &.{".c"}, false);
             if (files.len > 0) {
-                sdl2.root_module.addCSourceFiles(.{
+                sdl.root_module.addCSourceFiles(.{
                     .root = b.path(dir_path),
                     .files = files,
                     .flags = sdl_flags,
                 });
             }
         }
-        sdl2.root_module.addCSourceFile(.{
+        sdl.root_module.addCSourceFile(.{
             .file = b.path("vendor/sdl2-src/src/thread/generic/SDL_syscond.c"),
             .flags = sdl_flags,
         });
+        sdl2 = sdl;
     }
 
-    const glew = native_ctx.makeCStaticLib("glew");
-    glew.root_module.addIncludePath(b.path("vendor/glew-src/include"));
-    glew.root_module.addCSourceFile(.{
-        .file = b.path("vendor/glew-src/src/glew.c"),
-        .flags = &.{ "-DGLEW_STATIC", "-Wno-everything" },
-    });
+    var glew: ?*std.Build.Step.Compile = null;
+    if (!headless) {
+        const g = native_ctx.makeCStaticLib("glew");
+        g.root_module.addIncludePath(b.path("vendor/glew-src/include"));
+        g.root_module.addCSourceFile(.{
+            .file = b.path("vendor/glew-src/src/glew.c"),
+            .flags = &.{ "-DGLEW_STATIC", "-Wno-everything" },
+        });
+        glew = g;
+    }
 
     const native_libs = buildCommonLibs(native_ctx);
 
-    const exe_mod = b.createModule(.{
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .link_libcpp = true,
-    });
-    const exe = b.addExecutable(.{
-        .name = "kineti-pong",
-        .root_module = exe_mod,
-    });
+    if (!headless) {
+        const exe_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .link_libcpp = true,
+        });
+        const exe = b.addExecutable(.{
+            .name = "kineti-pong",
+            .root_module = exe_mod,
+        });
 
-    addKinetiEngineIncludes(exe_mod, b, false);
-    if (is_windows) {
-        exe_mod.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+        addKinetiEngineIncludes(exe_mod, b, false);
+        if (is_windows and enable_ffmpeg) {
+            exe_mod.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+        }
+
+        const engine_sources: []const []const u8 = &.{
+            "main.cpp",
+            "game.cpp",
+            "audio.cpp",
+            "db.cpp",
+            "net.cpp",
+            "video.cpp",
+            "ui.cpp",
+            "physics_wrapper.cpp",
+            "shader.cpp",
+            "particles.cpp",
+        };
+
+        exe_mod.addCSourceFiles(.{
+            .root = b.path("src/pong"),
+            .files = engine_sources,
+            .flags = &.{
+                "-std=c++17",
+                "-DSDL_MAIN_HANDLED",
+                "-DGLEW_STATIC",
+                "-Dflecs_STATIC",
+                "-DFLECS_NO_CPP",
+                "-DNOMINMAX",
+                "-Wall",
+                "-Wextra",
+                "-Wno-unused-parameter",
+                "-Wno-missing-field-initializers",
+            },
+        });
+
+        if (sdl2) |s| exe_mod.linkLibrary(s);
+        if (glew) |g| exe_mod.linkLibrary(g);
+        exe_mod.linkLibrary(native_libs.flecs);
+        exe_mod.linkLibrary(native_libs.sqlite3);
+        exe_mod.linkLibrary(native_libs.box2d);
+        exe_mod.linkLibrary(native_libs.bullet);
+        exe_mod.linkLibrary(native_libs.soloud);
+        if (native_libs.imgui) |ig| exe_mod.linkLibrary(ig);
+        linkNativeSystemLibs(exe_mod, b, is_windows, false, enable_ffmpeg);
+
+        const install_exe = b.addInstallArtifact(exe, .{});
+        b.getInstallStep().dependOn(&install_exe.step);
+
+        if (is_windows and enable_ffmpeg) {
+            for ([_][]const u8{
+                "avcodec-62.dll",
+                "avformat-62.dll",
+                "avutil-60.dll",
+                "swresample-6.dll",
+                "swscale-9.dll",
+            }) |dll_name| {
+                const src_path = b.fmt("vendor/ffmpeg-src/bin/{s}", .{dll_name});
+                const install_dll = b.addInstallBinFile(b.path(src_path), dll_name);
+                b.getInstallStep().dependOn(&install_dll.step);
+            }
+        }
+
+        const install_assets = b.addInstallDirectory(.{
+            .source_dir = b.path("assets/pong"),
+            .install_dir = .bin,
+            .install_subdir = "assets/pong",
+        });
+        b.getInstallStep().dependOn(&install_assets.step);
+
+        const run_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti-pong{s}", .{
+            b.install_prefix,
+            if (is_windows) ".exe" else "",
+        })});
+        run_cmd.setCwd(b.path("zig-out/bin"));
+        run_cmd.step.dependOn(b.getInstallStep());
+        const run_step = b.step("run-pong", "Run the Pong example (3D Table Tennis)");
+        run_step.dependOn(&run_cmd.step);
+        b.step("run", "Alias for run-pong").dependOn(&run_cmd.step);
+
+        const demo_cmd = b.addSystemCommand(&.{
+            b.fmt("{s}/bin/kineti-pong{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
+            "--demo-record",
+            "14",
+            "raw_demo.mp4",
+        });
+        demo_cmd.setCwd(b.path("zig-out/bin"));
+        demo_cmd.step.dependOn(b.getInstallStep());
+        const demo_step = b.step("demo-pong", "Record 14s synchronized H.264 + AAC AI-vs-AI gameplay video");
+        demo_step.dependOn(&demo_cmd.step);
+        b.step("demo", "Alias for demo-pong").dependOn(&demo_cmd.step);
     }
-
-    const engine_sources: []const []const u8 = &.{
-        "main.cpp",
-        "game.cpp",
-        "audio.cpp",
-        "db.cpp",
-        "net.cpp",
-        "video.cpp",
-        "ui.cpp",
-        "physics_wrapper.cpp",
-        "shader.cpp",
-        "particles.cpp",
-    };
-
-    exe_mod.addCSourceFiles(.{
-        .root = b.path("src/pong"),
-        .files = engine_sources,
-        .flags = &.{
-            "-std=c++17",
-            "-DSDL_MAIN_HANDLED",
-            "-DGLEW_STATIC",
-            "-Dflecs_STATIC",
-            "-DFLECS_NO_CPP",
-            "-DNOMINMAX",
-            "-Wall",
-            "-Wextra",
-            "-Wno-unused-parameter",
-            "-Wno-missing-field-initializers",
-        },
-    });
-
-    exe_mod.linkLibrary(sdl2);
-    exe_mod.linkLibrary(glew);
-    exe_mod.linkLibrary(native_libs.flecs);
-    exe_mod.linkLibrary(native_libs.sqlite3);
-    exe_mod.linkLibrary(native_libs.box2d);
-    exe_mod.linkLibrary(native_libs.bullet);
-    exe_mod.linkLibrary(native_libs.soloud);
-    exe_mod.linkLibrary(native_libs.imgui);
-
-    if (is_windows) {
-        for ([_][]const u8{
-            "vendor/ffmpeg-src/lib/libavcodec.dll.a",
-            "vendor/ffmpeg-src/lib/libavformat.dll.a",
-            "vendor/ffmpeg-src/lib/libavutil.dll.a",
-            "vendor/ffmpeg-src/lib/libswscale.dll.a",
-        }) |imp_lib| {
-            exe_mod.addObjectFile(b.path(imp_lib));
-        }
-
-        for ([_][]const u8{
-            "opengl32",
-            "ws2_32",
-            "winmm",
-            "gdi32",
-            "user32",
-            "kernel32",
-            "ole32",
-            "oleaut32",
-            "imm32",
-            "version",
-            "setupapi",
-            "uuid",
-            "advapi32",
-            "shell32",
-            "dinput8",
-            "cfgmgr32",
-            "dxguid",
-        }) |sys_lib| {
-            exe_mod.linkSystemLibrary(sys_lib, .{});
-        }
-    } else {
-        for ([_][]const u8{ "GL", "dl", "pthread", "avcodec", "avformat", "avutil", "swscale" }) |sys_lib| {
-            exe_mod.linkSystemLibrary(sys_lib, .{});
-        }
-    }
-
-    const install_exe = b.addInstallArtifact(exe, .{});
-    b.getInstallStep().dependOn(&install_exe.step);
-
-    if (is_windows) {
-        for ([_][]const u8{
-            "avcodec-62.dll",
-            "avformat-62.dll",
-            "avutil-60.dll",
-            "swresample-6.dll",
-            "swscale-9.dll",
-        }) |dll_name| {
-            const src_path = b.fmt("vendor/ffmpeg-src/bin/{s}", .{dll_name});
-            const install_dll = b.addInstallBinFile(b.path(src_path), dll_name);
-            b.getInstallStep().dependOn(&install_dll.step);
-        }
-    }
-
-    const install_assets = b.addInstallDirectory(.{
-        .source_dir = b.path("assets/pong"),
-        .install_dir = .bin,
-        .install_subdir = "assets/pong",
-    });
-    b.getInstallStep().dependOn(&install_assets.step);
-
-    // --- `zig build run` ---
-    const run_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti-pong{s}", .{
-        b.install_prefix,
-        if (is_windows) ".exe" else "",
-    })});
-    run_cmd.setCwd(b.path("zig-out/bin"));
-    run_cmd.step.dependOn(b.getInstallStep());
-    const run_step = b.step("run-pong", "Run the Pong example (3D Table Tennis)");
-    run_step.dependOn(&run_cmd.step);
-    b.step("run", "Alias for run-pong").dependOn(&run_cmd.step);
-
-    // --- `zig build demo` ---
-    const demo_cmd = b.addSystemCommand(&.{
-        b.fmt("{s}/bin/kineti-pong{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
-        "--demo-record",
-        "14",
-        "raw_demo.mp4",
-    });
-    demo_cmd.setCwd(b.path("zig-out/bin"));
-    demo_cmd.step.dependOn(b.getInstallStep());
-    const demo_step = b.step("demo-pong", "Record 14s synchronized H.264 + AAC AI-vs-AI gameplay video");
-    demo_step.dependOn(&demo_cmd.step);
-    b.step("demo", "Alias for demo-pong").dependOn(&demo_cmd.step);
 
     // =========================================================================
-    // 1b. Quake example (native): rig-driven, model-swappable skeletal sandbox
+    // 1b. Shared Core (`src/core/`) + Quake, Hades, and Cowboy Duel Examples
     // =========================================================================
     const jolt = buildJolt(native_ctx);
     const ozz_runtime = buildOzzRuntime(native_ctx);
     const ozz_offline = buildOzzOffline(native_ctx);
     const assimp = buildAssimp(native_ctx);
 
-    const quake_flags = concatFlags(b, &.{
-        &.{
-            "-std=c++17",
-            "-DSDL_MAIN_HANDLED",
-            "-DGLEW_STATIC",
-            "-Dflecs_STATIC",
-            "-DJSON_NOEXCEPTION",
-            "-DNOMINMAX",
-            "-Wall",
-            "-Wextra",
-            "-Wno-unused-parameter",
-            "-Wno-missing-field-initializers",
+    var core_flag_list: std.ArrayList([]const u8) = .empty;
+    core_flag_list.appendSlice(b.allocator, &.{
+        "-std=c++17",
+        "-DSDL_MAIN_HANDLED",
+        "-DGLEW_STATIC",
+        "-Dflecs_STATIC",
+        "-DJSON_NOEXCEPTION",
+        "-DNOMINMAX",
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-parameter",
+        "-Wno-missing-field-initializers",
+    }) catch @panic("OOM");
+    if (headless) {
+        core_flag_list.append(b.allocator, "-DKINETI_HEADLESS") catch @panic("OOM");
+    } else if (enable_ffmpeg) {
+        core_flag_list.append(b.allocator, "-DKINETI_ENABLE_FFMPEG") catch @panic("OOM");
+    }
+    core_flag_list.appendSlice(b.allocator, joltDefines(native_ctx)) catch @panic("OOM");
+    core_flag_list.appendSlice(b.allocator, ozzDefines(native_ctx)) catch @panic("OOM");
+    const core_flags = core_flag_list.toOwnedSlice(b.allocator) catch @panic("OOM");
+
+    const kineti_core = buildKinetiCore(native_ctx, is_windows, enable_ffmpeg, core_flags);
+
+    const test_step = b.step("test", "Run all headless self-tests (Quake + Hades + Cowboy Duel)");
+
+    // Helper block for Quake and Hades (both built strictly on `kineti_core`)
+    const CoreExampleSpec = struct {
+        exe_name: []const u8,
+        src_dir: []const u8,
+        files: []const []const u8,
+        run_name: []const u8,
+        run_desc: []const u8,
+        test_name: []const u8,
+        test_desc: []const u8,
+        demo_name: []const u8,
+        demo_out: []const u8,
+    };
+    const core_examples = [_]CoreExampleSpec{
+        .{
+            .exe_name = "kineti-quake",
+            .src_dir = "src/quake",
+            .files = &.{ "game/game.cpp", "main.cpp" },
+            .run_name = "run-quake",
+            .run_desc = "Run the Quake example (rig-driven skeletal sandbox)",
+            .test_name = "test-quake",
+            .test_desc = "Run Quake headless self-tests",
+            .demo_name = "demo-quake",
+            .demo_out = "raw_quake_demo.mp4",
         },
-        joltDefines(native_ctx),
-        ozzDefines(native_ctx),
-    });
+        .{
+            .exe_name = "kineti-hades",
+            .src_dir = "src/hades",
+            .files = &.{ "game.cpp", "main.cpp" },
+            .run_name = "run-hades",
+            .run_desc = "Run the Hades isometric training example",
+            .test_name = "test-hades",
+            .test_desc = "Run Hades isometric headless self-tests",
+            .demo_name = "demo-hades",
+            .demo_out = "raw_hades_demo.mp4",
+        },
+    };
 
-    const quake_mod = b.createModule(.{
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .link_libcpp = true,
-    });
-    addQuakeIncludes(quake_mod, b, false);
-    quake_mod.addIncludePath(b.path("include/pong"));
-    if (is_windows) {
-        quake_mod.addIncludePath(b.path("vendor/ffmpeg-src/include"));
+    for (core_examples) |spec| {
+        const app_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .link_libcpp = true,
+        });
+        addCoreIncludes(app_mod, b, false, is_windows, headless, enable_ffmpeg);
+        app_mod.addIncludePath(b.path(spec.src_dir));
+        app_mod.addCSourceFiles(.{
+            .root = b.path(spec.src_dir),
+            .files = spec.files,
+            .flags = core_flags,
+        });
+        if (sdl2) |s| app_mod.linkLibrary(s);
+        if (glew) |g| app_mod.linkLibrary(g);
+        app_mod.linkLibrary(kineti_core);
+        app_mod.linkLibrary(jolt);
+        app_mod.linkLibrary(ozz_runtime);
+        app_mod.linkLibrary(native_libs.soloud);
+        if (native_libs.imgui) |ig| app_mod.linkLibrary(ig);
+        linkNativeSystemLibs(app_mod, b, is_windows, headless, enable_ffmpeg);
+
+        const app_exe = b.addExecutable(.{ .name = spec.exe_name, .root_module = app_mod });
+        const install_app = b.addInstallArtifact(app_exe, .{});
+        b.getInstallStep().dependOn(&install_app.step);
+
+        const bin_path = b.fmt("{s}/bin/{s}{s}", .{
+            b.install_prefix,
+            spec.exe_name,
+            if (is_windows) ".exe" else "",
+        });
+        const run_app = b.addSystemCommand(&.{bin_path});
+        run_app.setCwd(b.path("zig-out/bin"));
+        if (b.args) |args| run_app.addArgs(args);
+        run_app.step.dependOn(b.getInstallStep());
+        b.step(spec.run_name, spec.run_desc).dependOn(&run_app.step);
+
+        const test_app = b.addSystemCommand(&.{ bin_path, "--selftest" });
+        test_app.setCwd(b.path("zig-out/bin"));
+        test_app.step.dependOn(b.getInstallStep());
+        const tstep = b.step(spec.test_name, spec.test_desc);
+        tstep.dependOn(&test_app.step);
+        test_step.dependOn(&test_app.step);
+
+        const demo_app = b.addSystemCommand(&.{ bin_path, "--demo-record", "12", spec.demo_out });
+        demo_app.setCwd(b.path("zig-out/bin"));
+        demo_app.step.dependOn(b.getInstallStep());
+        b.step(spec.demo_name, "Record 12s synchronized H.264 + AAC demo video").dependOn(&demo_app.step);
     }
-    quake_mod.addCSourceFiles(.{
-        .root = b.path("src/quake"),
-        .files = collectFiles(b, "src/quake", &.{".cpp"}, true),
-        .flags = quake_flags,
-    });
-    quake_mod.addCSourceFile(.{
-        .file = b.path("src/pong/video.cpp"),
-        .flags = quake_flags,
-    });
-    quake_mod.linkLibrary(sdl2);
-    quake_mod.linkLibrary(glew);
-    quake_mod.linkLibrary(jolt);
-    quake_mod.linkLibrary(ozz_runtime);
-    quake_mod.linkLibrary(native_libs.soloud);
-    quake_mod.linkLibrary(native_libs.imgui);
-    if (is_windows) {
-        for ([_][]const u8{
-            "vendor/ffmpeg-src/lib/libavcodec.dll.a",
-            "vendor/ffmpeg-src/lib/libavformat.dll.a",
-            "vendor/ffmpeg-src/lib/libavutil.dll.a",
-            "vendor/ffmpeg-src/lib/libswscale.dll.a",
-        }) |imp_lib| {
-            quake_mod.addObjectFile(b.path(imp_lib));
-        }
-    } else {
-        for ([_][]const u8{ "avcodec", "avformat", "avutil", "swscale" }) |sys_lib| {
-            quake_mod.linkSystemLibrary(sys_lib, .{});
-        }
-    }
-    linkNativeSystemLibs(quake_mod, is_windows);
 
-    const quake_exe = b.addExecutable(.{ .name = "kineti-quake", .root_module = quake_mod });
-    const install_quake = b.addInstallArtifact(quake_exe, .{});
-    b.getInstallStep().dependOn(&install_quake.step);
-
+    // Install shared Quake/Hades skeletal & level assets once
     const install_quake_assets = b.addInstallDirectory(.{
         .source_dir = b.path("assets/quake"),
         .install_dir = .bin,
@@ -778,34 +925,63 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
     });
     b.getInstallStep().dependOn(&install_quake_assets.step);
 
-    const run_quake_cmd = b.addSystemCommand(&.{b.fmt("{s}/bin/kineti-quake{s}", .{
-        b.install_prefix,
-        if (is_windows) ".exe" else "",
-    })});
-    run_quake_cmd.setCwd(b.path("zig-out/bin"));
-    if (b.args) |args| run_quake_cmd.addArgs(args);
-    run_quake_cmd.step.dependOn(b.getInstallStep());
-    b.step("run-quake", "Run the Quake example (rig-driven skeletal sandbox)").dependOn(&run_quake_cmd.step);
+    // --- 1c. Cowboy Duel 2D example (Box2D 3.0 + decoupled 2D skins + shared audio/video) ---
+    {
+        const duel_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .link_libcpp = true,
+        });
+        addDuelIncludes(duel_mod, b, false, is_windows, headless, enable_ffmpeg);
 
-    // Headless self-tests (no window): physics, rig, ragdoll, AI, weapons...
-    const test_quake_cmd = b.addSystemCommand(&.{
-        b.fmt("{s}/bin/kineti-quake{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
-        "--selftest",
-    });
-    test_quake_cmd.setCwd(b.path("zig-out/bin"));
-    test_quake_cmd.step.dependOn(b.getInstallStep());
-    b.step("test-quake", "Run Quake headless self-tests").dependOn(&test_quake_cmd.step);
+        var duel_srcs: std.ArrayList([]const u8) = .empty;
+        duel_srcs.appendSlice(b.allocator, &.{ "rig2d.cpp", "game.cpp", "main.cpp" }) catch @panic("OOM");
+        if (!headless) {
+            duel_srcs.append(b.allocator, "skin2d.cpp") catch @panic("OOM");
+        }
+        duel_mod.addCSourceFiles(.{
+            .root = b.path("src/duel"),
+            .files = duel_srcs.toOwnedSlice(b.allocator) catch @panic("OOM"),
+            .flags = core_flags,
+        });
+        duel_mod.addCSourceFiles(.{
+            .root = b.path("src/core"),
+            .files = &.{ "audio/audio.cpp", "video/video.cpp" },
+            .flags = core_flags,
+        });
+        if (sdl2) |s| duel_mod.linkLibrary(s);
+        if (glew) |g| duel_mod.linkLibrary(g);
+        duel_mod.linkLibrary(native_libs.box2d);
+        duel_mod.linkLibrary(native_libs.soloud);
+        if (native_libs.imgui) |ig| duel_mod.linkLibrary(ig);
+        linkNativeSystemLibs(duel_mod, b, is_windows, headless, enable_ffmpeg);
 
-    // Record synchronized H.264 + AAC Quake gameplay video
-    const demo_quake_cmd = b.addSystemCommand(&.{
-        b.fmt("{s}/bin/kineti-quake{s}", .{ b.install_prefix, if (is_windows) ".exe" else "" }),
-        "--demo-record",
-        "12",
-        "raw_quake_demo.mp4",
-    });
-    demo_quake_cmd.setCwd(b.path("zig-out/bin"));
-    demo_quake_cmd.step.dependOn(b.getInstallStep());
-    b.step("demo-quake", "Record 12s synchronized H.264 + AAC Quake skeletal sandbox video").dependOn(&demo_quake_cmd.step);
+        const duel_exe = b.addExecutable(.{ .name = "kineti-duel", .root_module = duel_mod });
+        const install_duel = b.addInstallArtifact(duel_exe, .{});
+        b.getInstallStep().dependOn(&install_duel.step);
+
+        const duel_bin = b.fmt("{s}/bin/kineti-duel{s}", .{
+            b.install_prefix,
+            if (is_windows) ".exe" else "",
+        });
+        const run_duel = b.addSystemCommand(&.{duel_bin});
+        run_duel.setCwd(b.path("zig-out/bin"));
+        if (b.args) |args| run_duel.addArgs(args);
+        run_duel.step.dependOn(b.getInstallStep());
+        b.step("run-duel", "Run the Cowboy Duel 2D example (Box2D 3.0)").dependOn(&run_duel.step);
+
+        const test_duel = b.addSystemCommand(&.{ duel_bin, "--selftest" });
+        test_duel.setCwd(b.path("zig-out/bin"));
+        test_duel.step.dependOn(b.getInstallStep());
+        b.step("test-duel", "Run Cowboy Duel headless self-tests").dependOn(&test_duel.step);
+        test_step.dependOn(&test_duel.step);
+
+        const demo_duel = b.addSystemCommand(&.{ duel_bin, "--demo-record", "10", "raw_duel_demo.mp4" });
+        demo_duel.setCwd(b.path("zig-out/bin"));
+        demo_duel.step.dependOn(b.getInstallStep());
+        b.step("demo-duel", "Record 10s synchronized H.264 + AAC Cowboy Duel video").dependOn(&demo_duel.step);
+    }
 
     // kineti-import: glTF 2.0 (Assimp) -> ozz skeleton/animations + .kskin (native tool)
     const import_mod = b.createModule(.{
@@ -820,7 +996,7 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
         "vendor/assimp-src/include",
         "vendor/ozz_animation-src/include",
         "vendor/nlohmann_json-src/include",
-        "src/quake/asset",
+        "src/core/asset",
     }) |inc| import_mod.addIncludePath(b.path(inc));
     import_mod.addCSourceFiles(.{
         .root = b.path("tools/import"),
@@ -919,13 +1095,14 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
     em_link.addArtifactArg(wasm_libs.box2d);
     em_link.addArtifactArg(wasm_libs.bullet);
     em_link.addArtifactArg(wasm_libs.soloud);
-    em_link.addArtifactArg(wasm_libs.imgui);
+    em_link.addArtifactArg(wasm_libs.imgui.?);
     em_link.addArgs(&.{
         "-O2",
         "-sUSE_SDL=2",
         "-sMAX_WEBGL_VERSION=2",
         "-sFULL_ES3=1",
         "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=1048576",
         "-sASSERTIONS=0",
         "--shell-file",
     });
@@ -935,10 +1112,10 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
     const wasm_pong_step = b.step("wasm-pong", "Build the Pong WebAssembly bundle in web/pong/");
     wasm_pong_step.dependOn(&em_link.step);
 
-    // --- 2b. Quake WebAssembly bundle (`zig build wasm-quake`) ---
+    // --- 2b. Shared Core (`kineti_core_wasm_3d`) + Quake + Hades + Cowboy Duel WASM ---
     const wasm_jolt = buildJolt(wasm_ctx);
     const wasm_ozz_runtime = buildOzzRuntime(wasm_ctx);
-    const quake_wasm_flags = concatFlags(b, &.{
+    const core_wasm_flags = concatFlags(b, &.{
         &.{
             "-std=c++17",
             "-fno-exceptions",
@@ -960,6 +1137,9 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
         ozzDefines(wasm_ctx),
     });
 
+    const kineti_core_wasm_3d = buildKinetiCore(wasm_ctx, false, false, core_wasm_flags);
+
+    // Quake WASM (`zig build wasm-quake`)
     const quake_main_obj_mod = b.createModule(.{
         .target = wasm_target,
         .optimize = wasm_ctx.optimize,
@@ -967,45 +1147,40 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
         .link_libcpp = false,
     });
     wasm_ctx.configureModule(quake_main_obj_mod, true);
-    addQuakeIncludes(quake_main_obj_mod, b, true);
+    addCoreIncludes(quake_main_obj_mod, b, true, false, false, false);
+    quake_main_obj_mod.addIncludePath(b.path("src/quake"));
     quake_main_obj_mod.addCSourceFile(.{
         .file = b.path("src/quake/main.cpp"),
-        .flags = quake_wasm_flags,
+        .flags = core_wasm_flags,
     });
     const quake_main_obj = b.addObject(.{
         .name = "kineti_quake_main_wasm",
         .root_module = quake_main_obj_mod,
     });
 
-    const quake_core_wasm = wasm_ctx.makeCppStaticLib("kineti_quake_core_wasm");
-    addQuakeIncludes(quake_core_wasm.root_module, b, true);
-    quake_core_wasm.root_module.addCSourceFiles(.{
-        .root = b.path("src/quake"),
-        .files = &.{
-            "physics/physics_world.cpp",
-            "physics/character_controller.cpp",
-            "rig/rig.cpp",
-            "render/debug_renderer.cpp",
-            "render/skin_renderer.cpp",
-            "audio/audio.cpp",
-            "game/game.cpp",
-        },
-        .flags = quake_wasm_flags,
+    const quake_game_wasm = wasm_ctx.makeCppStaticLib("kineti_quake_game_wasm");
+    addCoreIncludes(quake_game_wasm.root_module, b, true, false, false, false);
+    quake_game_wasm.root_module.addIncludePath(b.path("src/quake"));
+    quake_game_wasm.root_module.addCSourceFile(.{
+        .file = b.path("src/quake/game/game.cpp"),
+        .flags = core_wasm_flags,
     });
 
     const em_quake_link = b.addSystemCommand(&.{empp_exe});
     em_quake_link.addArtifactArg(quake_main_obj);
-    em_quake_link.addArtifactArg(quake_core_wasm);
+    em_quake_link.addArtifactArg(quake_game_wasm);
+    em_quake_link.addArtifactArg(kineti_core_wasm_3d);
     em_quake_link.addArtifactArg(wasm_jolt);
     em_quake_link.addArtifactArg(wasm_ozz_runtime);
     em_quake_link.addArtifactArg(wasm_libs.soloud);
-    em_quake_link.addArtifactArg(wasm_libs.imgui);
+    em_quake_link.addArtifactArg(wasm_libs.imgui.?);
     em_quake_link.addArgs(&.{
         "-O2",
         "-sUSE_SDL=2",
         "-sMAX_WEBGL_VERSION=2",
         "-sFULL_ES3=1",
         "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=1048576",
         "-sASSERTIONS=0",
         "--preload-file",
         "assets/quake/baked@/assets/quake/baked",
@@ -1019,7 +1194,127 @@ pub fn build(b: *std.Build) void {    const target = b.standardTargetOptions(.{}
     const wasm_quake_step = b.step("wasm-quake", "Build the Quake WebAssembly bundle in web/quake/");
     wasm_quake_step.dependOn(&em_quake_link.step);
 
+    // Hades WASM (`zig build wasm-hades`)
+    const hades_main_obj_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = wasm_ctx.optimize,
+        .link_libc = false,
+        .link_libcpp = false,
+    });
+    wasm_ctx.configureModule(hades_main_obj_mod, true);
+    addCoreIncludes(hades_main_obj_mod, b, true, false, false, false);
+    hades_main_obj_mod.addIncludePath(b.path("src/hades"));
+    hades_main_obj_mod.addCSourceFile(.{
+        .file = b.path("src/hades/main.cpp"),
+        .flags = core_wasm_flags,
+    });
+    const hades_main_obj = b.addObject(.{
+        .name = "kineti_hades_main_wasm",
+        .root_module = hades_main_obj_mod,
+    });
+
+    const hades_game_wasm = wasm_ctx.makeCppStaticLib("kineti_hades_game_wasm");
+    addCoreIncludes(hades_game_wasm.root_module, b, true, false, false, false);
+    hades_game_wasm.root_module.addIncludePath(b.path("src/hades"));
+    hades_game_wasm.root_module.addCSourceFile(.{
+        .file = b.path("src/hades/game.cpp"),
+        .flags = core_wasm_flags,
+    });
+
+    const em_hades_link = b.addSystemCommand(&.{empp_exe});
+    em_hades_link.addArtifactArg(hades_main_obj);
+    em_hades_link.addArtifactArg(hades_game_wasm);
+    em_hades_link.addArtifactArg(kineti_core_wasm_3d);
+    em_hades_link.addArtifactArg(wasm_jolt);
+    em_hades_link.addArtifactArg(wasm_ozz_runtime);
+    em_hades_link.addArtifactArg(wasm_libs.soloud);
+    em_hades_link.addArtifactArg(wasm_libs.imgui.?);
+    em_hades_link.addArgs(&.{
+        "-O2",
+        "-sUSE_SDL=2",
+        "-sMAX_WEBGL_VERSION=2",
+        "-sFULL_ES3=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=1048576",
+        "-sASSERTIONS=0",
+        "--preload-file",
+        "assets/quake/baked@/assets/quake/baked",
+        "--shell-file",
+    });
+    em_hades_link.addFileArg(b.path("web/hades/shell.html"));
+    em_hades_link.addArgs(&.{ "-o", "web/hades/index.html" });
+
+    const wasm_hades_step = b.step("wasm-hades", "Build the Hades Isometric Training WebAssembly bundle in web/hades/");
+    wasm_hades_step.dependOn(&em_hades_link.step);
+
+    // Cowboy Duel 2D WASM (`zig build wasm-duel`)
+    const duel_wasm_flags: []const []const u8 = &.{
+        "-std=c++17",
+        "-fno-exceptions",
+        "-DSPDLOG_NO_EXCEPTIONS",
+        "-DFMT_EXCEPTIONS=0",
+        "-DIMGUI_IMPL_OPENGL_ES3",
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-parameter",
+        "-Wno-missing-field-initializers",
+    };
+
+    const duel_main_obj_mod = b.createModule(.{
+        .target = wasm_target,
+        .optimize = wasm_ctx.optimize,
+        .link_libc = false,
+        .link_libcpp = false,
+    });
+    wasm_ctx.configureModule(duel_main_obj_mod, true);
+    addDuelIncludes(duel_main_obj_mod, b, true, false, false, false);
+    duel_main_obj_mod.addCSourceFile(.{
+        .file = b.path("src/duel/main.cpp"),
+        .flags = duel_wasm_flags,
+    });
+    const duel_main_obj = b.addObject(.{
+        .name = "kineti_duel_main_wasm",
+        .root_module = duel_main_obj_mod,
+    });
+
+    const duel_game_wasm = wasm_ctx.makeCppStaticLib("kineti_duel_game_wasm");
+    addDuelIncludes(duel_game_wasm.root_module, b, true, false, false, false);
+    duel_game_wasm.root_module.addCSourceFiles(.{
+        .root = b.path("src/duel"),
+        .files = &.{ "rig2d.cpp", "game.cpp", "skin2d.cpp" },
+        .flags = duel_wasm_flags,
+    });
+    duel_game_wasm.root_module.addCSourceFiles(.{
+        .root = b.path("src/core"),
+        .files = &.{ "audio/audio.cpp", "video/video.cpp" },
+        .flags = duel_wasm_flags,
+    });
+
+    const em_duel_link = b.addSystemCommand(&.{empp_exe});
+    em_duel_link.addArtifactArg(duel_main_obj);
+    em_duel_link.addArtifactArg(duel_game_wasm);
+    em_duel_link.addArtifactArg(wasm_libs.box2d);
+    em_duel_link.addArtifactArg(wasm_libs.soloud);
+    em_duel_link.addArtifactArg(wasm_libs.imgui.?);
+    em_duel_link.addArgs(&.{
+        "-O2",
+        "-sUSE_SDL=2",
+        "-sMAX_WEBGL_VERSION=2",
+        "-sFULL_ES3=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=1048576",
+        "-sASSERTIONS=0",
+        "--shell-file",
+    });
+    em_duel_link.addFileArg(b.path("web/duel/shell.html"));
+    em_duel_link.addArgs(&.{ "-o", "web/duel/index.html" });
+
+    const wasm_duel_step = b.step("wasm-duel", "Build the Cowboy Duel 2D WebAssembly bundle in web/duel/");
+    wasm_duel_step.dependOn(&em_duel_link.step);
+
     const wasm_step = b.step("wasm", "Build all WebAssembly bundles in web/");
     wasm_step.dependOn(&em_link.step);
     wasm_step.dependOn(&em_quake_link.step);
+    wasm_step.dependOn(&em_hades_link.step);
+    wasm_step.dependOn(&em_duel_link.step);
 }

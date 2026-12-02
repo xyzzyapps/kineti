@@ -4,18 +4,18 @@
 
 #include "audio/audio.h"
 #include "game/game.h"
-#include "render/debug_renderer.h"
-#include "render/gl_compat.h"
 #include "render/skin_renderer.h"
 
-#ifndef __EMSCRIPTEN__
-#include "../../include/pong/video.h"
-#endif
+#ifndef KINETI_HEADLESS
+#include "render/debug_renderer.h"
+#include "render/gl_compat.h"
+#include "video/video.h"
 
 #include <SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl2.h>
 #include <imgui_impl_opengl3.h>
+#endif
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -33,11 +33,14 @@
 
 namespace {
 
+using namespace kineti;
 using namespace quake;
 
+constexpr float kFixedDt = 1.0f / 60.0f;
+#ifndef KINETI_HEADLESS
 constexpr int kDefaultW = 1280;
 constexpr int kDefaultH = 720;
-constexpr float kFixedDt = 1.0f / 60.0f;
+#endif
 
 // ============================================================================
 // Headless Self-Tests (--selftest, ZERO window/GL context required)
@@ -256,8 +259,9 @@ int runSelfTests() {
 }
 
 // ============================================================================
-// Interactive / Demo Application State
+// Interactive / Demo Application State (omitted when KINETI_HEADLESS is set)
 // ============================================================================
+#ifndef KINETI_HEADLESS
 struct AppState {
     SDL_Window* window = nullptr;
     SDL_GLContext glCtx = nullptr;
@@ -321,7 +325,13 @@ void drawArenaAndRigs() {
     for (const auto& pr : gApp.game.projectiles()) {
         JPH::Vec3 pos; JPH::Quat rot;
         gApp.game.physics()->getBodyTransform(pr.bodyID, pos, rot);
-        gApp.debugRenderer.drawOrientedSphere(pos, rot, 0.14f, JPH::Vec3(1.0f, 0.85f, 0.15f), 10);
+        if (pr.fromEnemy) {
+            gApp.debugRenderer.drawOrientedSphere(pos, rot, 0.13f, JPH::Vec3(1.0f, 0.30f, 0.10f), 10);
+            JPH::Vec3 vdir = pr.vel.NormalizedOr(JPH::Vec3::sAxisZ());
+            gApp.debugRenderer.drawLine(pos, pos - vdir * 0.95f, JPH::Vec3(1.0f, 0.78f, 0.20f));
+        } else {
+            gApp.debugRenderer.drawOrientedSphere(pos, rot, 0.14f, JPH::Vec3(1.0f, 0.85f, 0.15f), 10);
+        }
     }
 
     for (const auto& tr : gApp.game.tracers()) {
@@ -721,6 +731,8 @@ void mainFrame() {
 #endif
 }
 
+#endif  // KINETI_HEADLESS
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -746,6 +758,10 @@ int main(int argc, char* argv[]) {
         return runSelfTests();
     }
 
+#ifdef KINETI_HEADLESS
+    spdlog::error("Built with -Dheadless=true: only `--selftest` is supported in headless mode.");
+    return 1;
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_AUDIO) != 0) {
         spdlog::critical("SDL_Init failed: {}", SDL_GetError());
         return 1;
@@ -779,7 +795,9 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     SDL_GL_MakeCurrent(gApp.window, gApp.glCtx);
+#ifndef __EMSCRIPTEN__
     SDL_GL_SetSwapInterval(1);
+#endif
 
 #ifndef __EMSCRIPTEN__
     glewExperimental = GL_TRUE;
@@ -861,4 +879,5 @@ int main(int argc, char* argv[]) {
     SDL_DestroyWindow(gApp.window);
     SDL_Quit();
     return 0;
+#endif  // KINETI_HEADLESS
 }

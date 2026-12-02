@@ -484,8 +484,8 @@ void game_handle_mouse(GameContext* ctx, int mouse_x, int mouse_y, int rel_x, in
     }
 
     if (swinging) {
-        // Left Mouse Button = Left Swing (-1), Right Mouse Button = Right Swing (+1)
-        ctx->swing_side = right_down ? 1 : -1;
+        // Left Mouse Button = Right Swing (+1), Right Mouse Button = Left Swing (-1)
+        ctx->swing_side = left_down ? 1 : -1;
 
         float drag_speed = sqrtf((float)(rel_x * rel_x + rel_y * rel_y)) / dt;
         float instant_power = std::clamp(drag_speed / 1200.0f, 0.20f, 1.0f);
@@ -794,14 +794,14 @@ void game_update(GameContext* ctx, float delta_time) {
             ctx->paddle1_pitch = -0.25f;
             power = demo_pow;
         } else if (ctx->swing_side == -1) {
-            // Left Mouse Button -> Left Swing
+            // Right Mouse Button -> Left Swing
             out_vx = 3.55f + power * 2.25f;
             out_vy = std::clamp(1.60f - power * 0.42f, 1.05f, 1.75f);
             out_vz = std::clamp(-(0.75f + power * 2.15f) + (bz - r1z) * 1.4f, -3.2f, -0.35f);
             ctx->spin_y = -(0.35f + power * 0.90f);
             ctx->spin_z = 0.35f + power * 1.15f;
         } else if (ctx->swing_side == 1) {
-            // Right Mouse Button -> Right Swing
+            // Left Mouse Button -> Right Swing
             out_vx = 3.55f + power * 2.25f;
             out_vy = std::clamp(1.60f - power * 0.42f, 1.05f, 1.75f);
             out_vz = std::clamp((0.75f + power * 2.15f) + (bz - r1z) * 1.4f, 0.35f, 3.2f);

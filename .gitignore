@@ -15,8 +15,8 @@ zig-out/
 *.suo
 *.user
 
-# Dependencies
-vendor/
+# Dependencies (`vendor/*-src` tracked via submodules/files; skip huge Windows FFmpeg runtime DLLs > 100 MB)
+vendor/ffmpeg-src/bin/
 _deps/
 
 # Logs, databases, and scratch video captures

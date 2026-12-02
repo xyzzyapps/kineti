@@ -19,9 +19,13 @@
 #include <string>
 #include <vector>
 
+namespace kineti {
+class AudioSystem;
+}
+
 namespace quake {
 
-class AudioSystem;
+using namespace kineti;
 
 enum class WeaponType : uint8_t { Hitscan = 0, Projectile = 1 };
 
@@ -37,10 +41,12 @@ struct LevelBox {
 
 struct Projectile {
     JPH::BodyID bodyID;
+    JPH::Vec3 vel = JPH::Vec3::sZero();
     float age = 0.0f;
     float lifetime = 3.0f;
     float damage = 35.0f;
     float knockback = 240.0f;
+    bool fromEnemy = false;
 };
 
 struct RayTracer {

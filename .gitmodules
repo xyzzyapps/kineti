@@ -1,0 +1,57 @@
+[submodule "vendor/apr-src"]
+	path = vendor/apr-src
+	url = https://github.com/apache/apr.git
+[submodule "vendor/assimp-src"]
+	path = vendor/assimp-src
+	url = https://github.com/assimp/assimp.git
+[submodule "vendor/box2d-src"]
+	path = vendor/box2d-src
+	url = https://github.com/erincatto/box2d.git
+[submodule "vendor/bullet-src"]
+	path = vendor/bullet-src
+	url = https://github.com/bulletphysics/bullet3.git
+[submodule "vendor/cereal-src"]
+	path = vendor/cereal-src
+	url = https://github.com/USCiLab/cereal.git
+[submodule "vendor/cimgui-src"]
+	path = vendor/cimgui-src
+	url = https://github.com/cimgui/cimgui.git
+[submodule "vendor/flecs-src"]
+	path = vendor/flecs-src
+	url = https://github.com/SanderMertens/flecs.git
+[submodule "vendor/gamenetworkingsockets-src"]
+	path = vendor/gamenetworkingsockets-src
+	url = https://github.com/ValveSoftware/GameNetworkingSockets.git
+[submodule "vendor/glm-src"]
+	path = vendor/glm-src
+	url = https://github.com/g-truc/glm.git
+[submodule "vendor/joltphysics-src"]
+	path = vendor/joltphysics-src
+	url = https://github.com/jrouwe/JoltPhysics.git
+[submodule "vendor/nlohmann_json-src"]
+	path = vendor/nlohmann_json-src
+	url = https://github.com/nlohmann/json.git
+[submodule "vendor/ozz_animation-src"]
+	path = vendor/ozz_animation-src
+	url = https://github.com/guillaumeblanc/ozz-animation.git
+[submodule "vendor/protobuf-src"]
+	path = vendor/protobuf-src
+	url = https://github.com/protocolbuffers/protobuf.git
+[submodule "vendor/sdl2-src"]
+	path = vendor/sdl2-src
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "vendor/sol2-src"]
+	path = vendor/sol2-src
+	url = https://github.com/ThePhD/sol2.git
+[submodule "vendor/soloud-src"]
+	path = vendor/soloud-src
+	url = https://github.com/jarikomppa/soloud.git
+[submodule "vendor/spdlog-src"]
+	path = vendor/spdlog-src
+	url = https://github.com/gabime/spdlog.git
+[submodule "vendor/stb-src"]
+	path = vendor/stb-src
+	url = https://github.com/nothings/stb.git
+[submodule "vendor/tracy-src"]
+	path = vendor/tracy-src
+	url = https://github.com/wolfpld/tracy.git

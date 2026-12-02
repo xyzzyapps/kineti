@@ -130,9 +130,9 @@ void ui_render_hud(int score_p1, int score_p2, int current_server, bool vs_ai,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     if (vs_ai) {
-        ImGui::Text("LMB Drag: Left Swing  |  RMB Drag: Right Swing (Speed = Power)  |  WASD: Move  |  ESC: Menu");
+        ImGui::Text("LMB Drag: Right Swing  |  RMB Drag: Left Swing (Speed = Power)  |  WASD: Move  |  ESC: Menu");
     } else {
-        ImGui::Text("LMB/RMB Drag: P1 Swing  |  WASD: P1  |  Arrows: P2  |  ESC: Menu");
+        ImGui::Text("LMB Right / RMB Left: P1 Swing  |  WASD: P1  |  Arrows: P2  |  ESC: Menu");
     }
     ImGui::End();
 

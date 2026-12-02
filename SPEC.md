@@ -1,6 +1,6 @@
 # Technical Specification (`SPEC.md`)
 
-Architecture, pure Zig 0.16 build matrix, asset baking pipeline, and subsystem contracts for the **Kineti** engine and its two included examples (`kineti-quake` and `kineti-pong`).
+Architecture, pure Zig 0.16 build matrix, asset baking pipeline, and subsystem contracts for the **Kineti** engine and its four included examples (`kineti-quake`, `kineti-hades`, `kineti-duel`, and `kineti-pong`).
 
 ---
 
@@ -8,7 +8,9 @@ Architecture, pure Zig 0.16 build matrix, asset baking pipeline, and subsystem c
 
 ```text
 kineti/
-├── build.zig                       # Unified Zig 0.16 build (native + wasm32-emscripten)
+├── .github/workflows/linux.yml     # Ubuntu CI: native Linux build + 20 headless tests + headless mode
+├── .gitmodules                     # 19 upstream C/C++ vendor submodules under vendor/*-src
+├── build.zig                       # Unified Zig 0.16 build (Windows, Linux GUI/headless, wasm32-emscripten)
 ├── build.zig.zon                   # Zig package manifest (kineti v0.1.0, min Zig 0.16.0)
 ├── LICENSE.md                      # PolyForm Noncommercial License 1.0.0 (Xyzzy Apps, 2026)
 ├── README.md                       # Overview, controls, commands, live URLs
@@ -16,34 +18,37 @@ kineti/
 ├── assets/
 │   ├── pong/                       # Font, loading image, WAV audio for Pong
 │   └── quake/
-│       ├── baked/                  # Baked runtime assets (humanoid_skeleton.ozz, humanoid_anim_0.ozz,
+│       ├── baked/                  # Shared baked assets (humanoid_skeleton.ozz, humanoid_anim_0.ozz,
 │       │                           #   humanoid_rig.json, cesium_man.kskin, cyber_trooper.kskin)
 │       ├── levels/test.json        # Arena walls, dynamic physics boxes, player spawn, enemies
 │       └── source/                 # Generated source glTF (cyber_trooper.gltf)
 ├── include/pong/                   # Headers for 3D Table Tennis (`kineti-pong`)
 ├── src/
-│   ├── pong/                       # 3D Table Tennis implementation (Bullet, Box2D, Flecs, SoLoud)
-│   └── quake/                      # Rig-driven skeletal FPS (`kineti-quake`)
-│       ├── asset/kskin.h           # Binary `.kskin` weighted mesh header + R/W
-│       ├── audio/audio.{h,cpp}     # SoLoud NULLDRIVER + SDL2 stereo callback & capture
-│       ├── game/game.{h,cpp}       # Pure bone+collider gameplay, weapons, AI, JSON levels
-│       ├── physics/                # Jolt 5.2 wrapper (CastRay, GroupFilterTable, CharacterVirtual)
-│       ├── render/                 # Dual GL 3.3 / GLES 3.0 DebugRenderer & SkinRenderer
-│       ├── rig/rig.{h,cpp}         # RigAssets, RigInstance (Animated / Ragdoll / Blend)
-│       └── main.cpp                # App loop, ImGui HUD, FFmpeg capture, 9 headless `--selftest`s
+│   ├── core/                       # Shared Kineti Engine subsystems (`namespace kineti`, `kineti_core`)
+│   │   ├── asset/kskin.h           # Binary `.kskin` weighted mesh header + R/W
+│   │   ├── audio/audio.{h,cpp}     # SoLoud NULLDRIVER + SDL2 stereo callback, capture & offline mix
+│   │   ├── physics/                # Jolt 5.2 wrapper (CastRay, GroupFilterTable, CharacterVirtual + dashBurst)
+│   │   ├── render/                 # Dual GL 3.3 / GLES 3.0 DebugRenderer (arcs, discs, wireframes) & SkinRenderer
+│   │   ├── rig/rig.{h,cpp}         # RigAssets, RigInstance (Animated / Ragdoll / Blend) + forward yaw alignment
+│   │   └── video/video.{h,cpp}     # Guarded FFmpeg H.264 + AAC recording (`KINETI_ENABLE_FFMPEG`)
+│   ├── quake/                      # Rig-driven skeletal FPS (`kineti-quake`): game logic + 9 `--selftest`s
+│   ├── hades/                      # Isometric training courtyard (`kineti-hades`): game logic + 6 `--selftest`s
+│   ├── duel/                       # 2D Cowboy Duel (`kineti-duel`): Box2D 3.0 `Rig2D` + `Skin2D` + 5 `--selftest`s
+│   └── pong/                       # 3D Table Tennis (`kineti-pong`): Bullet, Box2D, Flecs, SoLoud
 ├── tools/
 │   ├── import/main.cpp             # `kineti-import`: Assimp glTF 2.0 -> .ozz + .kskin + rig.json
 │   └── gen_cyber_skin.py           # Generates armored cyber_trooper.gltf matching CesiumMan rig
-├── media/
-│   ├── kineti_quake_demo.mp4       # 1280x720 60fps H.264 + AAC Quake sandbox demo (12.0s)
-│   └── kineti_twitter.mp4          # 1280x720 60fps H.264 + AAC Table Tennis demo (14.0s)
+├── media/                          # Recorded 1280x720 60fps H.264 + AAC showcase captures
+├── vendor/                         # 19 git submodules + 4 non-git vendor trees (ffmpeg-src/bin gitignored)
 ├── vendor-config/                  # Generated Assimp/zlib headers & Jolt Emscripten `<type_traits>` prefix
 ├── vendor-docs/                    # Official README/HTML manuals copied from vendored upstream repos
 ├── vendor-examples/                # Symlinks into official sample suites inside `vendor/*-src`
 └── web/
-    ├── index.html                  # Landing page linking `./quake/` and `./pong/`
+    ├── index.html                  # Landing page linking `./quake/`, `./hades/`, `./duel/`, `./pong/`
     ├── pong/{shell.html,index.*}   # Pong Emscripten WebGL2 bundle
-    └── quake/{shell.html,index.*}  # Quake Emscripten WebGL2 bundle (+ preloaded `index.data`)
+    ├── quake/{shell.html,index.*}  # Quake Emscripten WebGL2 bundle (+ preloaded `index.data`)
+    ├── hades/{shell.html,index.*}  # Hades Emscripten WebGL2 bundle (+ preloaded baked rigs/skins)
+    └── duel/{shell.html,index.*}   # Cowboy Duel 2D Emscripten WebGL2 bundle
 ```
 
 ---
@@ -52,20 +57,21 @@ kineti/
 
 All C/C++ third-party dependencies and application targets compile directly via Zig's Clang driver (no CMake or MSVC):
 
-| Target / Library | Native (`zig build`) | WebAssembly (`zig build wasm`) | Notes |
-| --- | --- | --- | --- |
-| `sdl2`, `glew` | Zig-compiled static `.lib` | Emscripten `-sUSE_SDL=2 -sFULL_ES3=1` | GL 3.3 Core natively, WebGL2 ES 3.0 in browser |
-| `jolt` (`5.2.0`) | `JobSystemThreadPool` | `JobSystemSingleThreaded` + `-include vendor-config/jolt_wasm_prefix.h` | Identical `joltDefines` (`-DJPH_ENABLE_ASSERTS` in Debug) shared by lib & consumer |
-| `ozz_runtime` | SSE/native SIMD | `-DOZZ_BUILD_SIMD_REF` (scalar) | Base + Animation Runtime + Geometry Runtime |
-| `ozz_offline`, `assimp` (`5.3.0`) | Linked into `kineti-import` | Not shipped to browser | Assimp compiled with glTF 2.0 importer only + `ASSIMP_BUILD_NO_EXPORT` |
-| `bullet` (`3.25`), `box2d` (`v3.0`), `flecs` (`v4.0`), `sqlite3` (`3.45`), `soloud`, `imgui` | Static libs | Static libs (`-fno-exceptions`) | Shared `buildCommonLibs(ctx)` builder |
+| Target / Library | Native (`zig build`) | Headless / Cross (`-Dheadless=true`) | WebAssembly (`zig build wasm`) | Notes |
+| --- | --- | --- | --- | --- |
+| `sdl2`, `glew` | Zig `.lib` on Win; system `SDL2` + Zig `glew` on Linux | Skipped (`-DKINETI_HEADLESS`) | Emscripten `-sUSE_SDL=2 -sFULL_ES3=1` | `-sSTACK_SIZE=1048576` on WASM |
+| `kineti_core` | Static lib + `DebugRenderer` | Static lib without `DebugRenderer` | `kineti_core_wasm_3d` | Shared by `kineti-quake` & `kineti-hades` |
+| `jolt` (`5.2.0`) | `JobSystemThreadPool` | `JobSystemThreadPool` | `JobSystemSingleThreaded` + `jolt_wasm_prefix.h` | Identical `joltDefines` |
+| `ozz_runtime` | SSE/native SIMD | SSE/native SIMD | `-DOZZ_BUILD_SIMD_REF` (scalar) | Base + Animation + Geometry Runtime |
+| `ozz_offline`, `assimp` (`5.3.0`) | Linked into `kineti-import` | Linked into `kineti-import` | Not shipped to browser | glTF 2.0 importer only + `ASSIMP_BUILD_NO_EXPORT` |
+| `bullet` (`3.25`), `box2d` (`v3.0`), `flecs` (`v4.0`), `sqlite3` (`3.45`), `soloud`, `imgui` | Static libs | Static libs (`imgui` skipped) | Static libs (`-fno-exceptions`) | Shared `buildCommonLibs(ctx)` |
 
 Build & verification steps exposed by `build.zig`:
-- `zig build` — installs `kineti-pong`, `kineti-quake`, `kineti-import`, FFmpeg DLLs (Windows), `assets/pong/`, and `assets/quake/`.
-- `zig build run-quake` / `zig build run-pong` — runs either example natively with `zig-out/bin` as working directory.
-- `zig build test-quake` — runs `kineti-quake --selftest` headless suite (no OpenGL context needed).
-- `zig build demo-quake` / `zig build demo-pong` — records deterministic offline H.264 + AAC MP4 captures.
-- `zig build wasm` (or `wasm-quake` / `wasm-pong`) — cross-compiles `.o`/`.a` with Zig and links via `em++` (preloading `assets/quake/baked` & `assets/quake/levels` into `web/quake/index.data`).
+- `zig build` (options `-Dheadless=bool`, `-Dffmpeg=bool`) — builds desktop binaries (`kineti-pong`, `kineti-quake`, `kineti-hades`, `kineti-duel`, `kineti-import`).
+- `zig build -Dtarget=x86_64-linux-gnu -Dheadless=true -Dffmpeg=false -p zig-out/linux-x86_64` — cross-compiles Linux ELF64 headless binaries directly from Windows.
+- `zig build test` — runs all **20** headless self-tests (`test-quake` 9 + `test-hades` 6 + `test-duel` 5).
+- `zig build run-{quake,hades,duel,pong}` / `zig build demo-{quake,hades,duel,pong}`.
+- `zig build wasm` (or `wasm-{quake,hades,duel,pong}`) — cross-compiles with Zig and links via `em++` into `web/`.
 
 ---
 

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kineti Engine — Hades Isometric Training</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23171f2e'/%3E%3Cpolygon points='16,5 25,25 16,20 7,25' fill='%23f97316'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1018;
+      --panel: #191a28;
+      --border: #32354f;
+      --text: #edeaf6;
+      --muted: #a19cb8;
+      --accent: #f97316;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #281b2e 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+      user-select: none;
+    }
+    header {
+      width: 100%;
+      max-width: 1300px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    header h1 { font-size: 1.05rem; letter-spacing: 0.04em; font-weight: 700; }
+    header a { color: var(--accent); text-decoration: none; margin-right: 10px; font-size: 0.9rem; }
+    #status { font-size: 0.85rem; color: var(--muted); }
+    .stage {
+      background: #090a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    canvas#canvas {
+      display: block;
+      width: 1280px;
+      height: 720px;
+      max-width: 96vw;
+      max-height: 76vh;
+      border-radius: 6px;
+      outline: none;
+      cursor: crosshair;
+    }
+    footer {
+      width: 100%;
+      max-width: 1300px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+    kbd {
+      background: #282a3e;
+      border: 1px solid #414566;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.8rem;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="../">&larr; Examples</a>KINETI ENGINE &mdash; Hades Isometric Training Courtyard</h1>
+    <div id="status">Loading WebAssembly&hellip;</div>
+  </header>
+
+  <main class="stage">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  </main>
+
+  <footer>
+    <kbd>WASD</kbd> Move &nbsp;&bull;&nbsp;
+    <kbd>Space</kbd> Dash (i-frames) &nbsp;&bull;&nbsp;
+    <kbd>LMB</kbd> 3-Hit Combo Cleave &nbsp;&bull;&nbsp;
+    <kbd>RMB</kbd> Nova Slam &nbsp;&bull;&nbsp;
+    <kbd>Q</kbd> Bloodstone Cast &nbsp;&bull;&nbsp;
+    <kbd>T</kbd> Sparring Shades &nbsp;&bull;&nbsp;
+    <kbd>M</kbd> Swap Skin (None / CesiumMan / CyberTrooper) &nbsp;&bull;&nbsp;
+    <kbd>F1/F2/F3</kbd> Bones / Colliders / Skin
+  </footer>
+
+  <script>
+    var statusElement = document.getElementById('status');
+    var canvasElement = document.getElementById('canvas');
+    canvasElement.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    canvasElement.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      statusElement.textContent = 'WebGL context lost. Please reload the page.';
+    }, false);
+
+    var Module = {
+      canvas: canvasElement,
+      setStatus: function (text) {
+        statusElement.textContent = text || 'Ready (WebGL2 + WASM + Jolt + ozz)';
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function (left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        Module.setStatus(left ? 'Loading (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')...' : 'Ready (WebGL2 + WASM + Jolt + ozz)');
+      },
+      onRuntimeInitialized: function () {
+        Module.setStatus('Ready (WebGL2 + WASM + Jolt + ozz)');
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

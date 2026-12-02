@@ -1,0 +1,45 @@
+name: Linux Build & Headless Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with vendor submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install SDL2, OpenGL, GLEW, and FFmpeg dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libsdl2-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libglew-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libswscale-dev \
+            pkg-config
+
+      - name: Install Zig 0.16.0
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Build native Linux binaries (Pong, Quake, Hades, Cowboy Duel, Importer)
+        run: zig build -Doptimize=ReleaseFast
+
+      - name: Run headless engine self-tests (Quake + Hades + Cowboy Duel)
+        run: zig build test -Doptimize=ReleaseFast
+
+      - name: Verify headless cross-compile build mode as well
+        run: zig build -Dheadless=true -Dffmpeg=false -Doptimize=ReleaseFast -p zig-out/headless-linux

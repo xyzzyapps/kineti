@@ -129,7 +129,8 @@ void Game::spawnAllEnemies() {
         actor->strafeTimer = 0.35f * (float)i;
         actor->jumpTimer = 0.6f * (float)i;
         actor->waypointIdx = (int)(i * 2) % 6;
-        actor->attackCooldown = sp.useProjectile ? 1.35f : 1.15f;
+        actor->attackCooldown = sp.useProjectile ? 1.05f : 0.90f;
+        actor->attackTimer = 0.55f;
         actor->mover = std::make_unique<CharacterController>(&mPhysics);
         JPH::Vec3 startCenter = sp.pos + JPH::Vec3(0.0f, kEnemyFootOffset, 0.0f);
         actor->mover->init(startCenter, 0.35f, 0.55f);
@@ -360,16 +361,20 @@ void Game::processContacts() {
             continue;
         }
 
-        // Mark projectile expired on first contact
+        // Mark projectile expired on first contact (skip enemy-fired bullets hitting enemies)
         for (auto& pr : mProjectiles) {
             if (pr.bodyID == projBody && pr.age < pr.lifetime) {
                 JPH::Vec3 ppos; JPH::Quat prot;
                 mPhysics.getBodyTransform(projBody, ppos, prot);
-                if (unpackKind(otherUD) == BodyTagKind::EnemyCollider) {
+                BodyTagKind otherKind = unpackKind(otherUD);
+                if (pr.fromEnemy && otherKind == BodyTagKind::EnemyCollider) {
+                    continue;
+                }
+                if (!pr.fromEnemy && otherKind == BodyTagKind::EnemyCollider) {
                     int idx = (int)unpackEntityIndex(otherUD);
                     JPH::Vec3 dir = (ev.position - ppos).NormalizedOr(-ev.normal);
                     applyDamageToEnemy(idx, otherBody, ev.position, dir, pr.damage, pr.knockback);
-                } else if (unpackKind(otherUD) == BodyTagKind::DynamicProp) {
+                } else if (otherKind == BodyTagKind::DynamicProp) {
                     mPhysics.addImpulse(otherBody, -ev.normal * 120.0f, ev.position);
                 }
                 pr.age = pr.lifetime;
@@ -380,8 +385,30 @@ void Game::processContacts() {
 }
 
 void Game::updateProjectiles(float dt) {
+    const JPH::Vec3 pFoot = mPlayerCtrl->position() - JPH::Vec3(0.0f, 0.85f, 0.0f);
+    const JPH::Vec3 pHead = playerEyePosition() + JPH::Vec3(0.0f, 0.15f, 0.0f);
+    const JPH::Vec3 seg = pHead - pFoot;
+    const float segLenSq = std::max(1e-4f, seg.LengthSq());
+
     for (size_t i = 0; i < mProjectiles.size();) {
         mProjectiles[i].age += dt;
+        if (mProjectiles[i].fromEnemy && mProjectiles[i].age < mProjectiles[i].lifetime) {
+            JPH::Vec3 ppos; JPH::Quat prot;
+            mPhysics.getBodyTransform(mProjectiles[i].bodyID, ppos, prot);
+            float t = std::clamp((ppos - pFoot).Dot(seg) / segLenSq, 0.0f, 1.0f);
+            JPH::Vec3 closest = pFoot + seg * t;
+            if ((ppos - closest).LengthSq() <= 0.65f * 0.65f) {
+                mPlayerHP -= mProjectiles[i].damage;
+                mDamageFlash = 0.25f;
+                if (mAudio) mAudio->playPlayerHurt();
+                if (mPlayerHP <= 0.0f) {
+                    mPlayerHP = mPlayerMaxHP;
+                    mPlayerCtrl->setPosition(mPlayerSpawn);
+                    mDamageFlash = 0.55f;
+                }
+                mProjectiles[i].age = mProjectiles[i].lifetime;
+            }
+        }
         if (mProjectiles[i].age >= mProjectiles[i].lifetime) {
             mPhysics.removeBody(mProjectiles[i].bodyID);
             mProjectiles[i] = mProjectiles.back();
@@ -497,30 +524,33 @@ void Game::updateEnemyAI(float dt) {
             e->attackTimer += dt;
             if (e->hasLOS && e->attackTimer >= e->attackCooldown) {
                 e->attackTimer = 0.0f;
-                JPH::Vec3 muzzle = ePos + JPH::Vec3(0.0f, 0.35f, 0.0f);
-                if (e->useProjectile) {
-                    JPH::Vec3 aimDir = (pEye - muzzle).NormalizedOr(dirToPlayer);
-                    Projectile p;
-                    p.bodyID = mPhysics.createProjectileSphere(muzzle + aimDir * 0.85f, 0.14f, 1.2f,
-                                                               aimDir * 24.0f, packUserData(BodyTagKind::Projectile));
-                    p.damage = 14.0f;
-                    p.knockback = 120.0f;
-                    mProjectiles.push_back(p);
-                } else {
-                    RayTracer tr;
-                    tr.start = muzzle;
-                    tr.end = pEye - JPH::Vec3(0.0f, 0.15f, 0.0f);
-                    tr.color = JPH::Vec3(1.0f, 0.45f, 0.1f);
-                    tr.lifetime = 0.18f;
-                    mTracers.push_back(tr);
-                    mPlayerHP -= 5.0f;
-                    mDamageFlash = 0.22f;
-                    if (mAudio) mAudio->playPlayerHurt();
-                    if (mPlayerHP <= 0.0f) {
-                        mPlayerHP = mPlayerMaxHP;
-                        mPlayerCtrl->setPosition(mPlayerSpawn);
-                        mDamageFlash = 0.55f;
-                    }
+                JPH::Vec3 muzzle = ePos + dirToPlayer * 0.65f + JPH::Vec3(0.0f, 0.38f, 0.0f);
+                JPH::Vec3 aimTarget = pEye - JPH::Vec3(0.0f, 0.10f, 0.0f);
+                JPH::Vec3 aimDir = (aimTarget - muzzle).NormalizedOr(dirToPlayer);
+                float bulletSpeed = e->useProjectile ? 22.0f : 28.0f;
+
+                Projectile p;
+                p.vel = aimDir * bulletSpeed;
+                p.bodyID = mPhysics.createProjectileSphere(muzzle + aimDir * 0.45f,
+                                                           e->useProjectile ? 0.14f : 0.10f,
+                                                           1.0f, p.vel,
+                                                           packUserData(BodyTagKind::Projectile));
+                p.damage = e->useProjectile ? 12.0f : 8.0f;
+                p.knockback = 120.0f;
+                p.fromEnemy = true;
+                mProjectiles.push_back(p);
+
+                // Brief muzzle flash streak at barrel tip
+                RayTracer flash;
+                flash.start = muzzle;
+                flash.end = muzzle + aimDir * 1.4f;
+                flash.color = JPH::Vec3(1.0f, 0.55f, 0.12f);
+                flash.lifetime = 0.09f;
+                mTracers.push_back(flash);
+
+                if (mAudio) {
+                    if (e->useProjectile) mAudio->playProjectile();
+                    else mAudio->playHitscan();
                 }
             }
             if (!e->hasLOS || dist > e->attackRange * 1.25f) {
@@ -565,7 +595,9 @@ void Game::updateEnemyAI(float dt) {
             }
         }
 
-        e->yaw = std::atan2(steerForward.GetX(), steerForward.GetZ());
+        const bool facePlayer = (e->aiState != EnemyAIState::Idle || e->hasLOS);
+        JPH::Vec3 faceDir = facePlayer ? dirToPlayer : steerForward;
+        e->yaw = std::atan2(faceDir.GetX(), faceDir.GetZ());
         e->mover->step(aiMove, steerForward, right, dt, moveSpeed, 5.4f, false, &e->rig->bodyIDs());
 
         JPH::Vec3 newPos = e->mover->position();
